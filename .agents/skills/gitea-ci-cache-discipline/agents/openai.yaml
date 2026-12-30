@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bill Analyser Gitea CI 缓存治理"
+  short_description: "检查 Gitea 作业、缓存路径与容量、先消费后裁剪顺序和远端运行证据。"
+  default_prompt: "使用 $gitea-ci-cache-discipline 核对工作流与门禁，列出缓存预算、验证结果和待确认的远端证据。"

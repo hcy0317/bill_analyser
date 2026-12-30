@@ -1,0 +1,36 @@
+[package]
+name = "bill-analyser-parsers"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+description = "Pure bill parser contracts and parser-output normalization for Bill Analyser."
+publish = false
+
+[lib]
+name = "bill_analyser_parsers"
+path = "lib.rs"
+
+[dependencies]
+bill-analyser-core = { path = "../core" }
+calamine.workspace = true
+csv.workspace = true
+encoding_rs.workspace = true
+lopdf.workspace = true
+mail-parser = { version = "=0.11.9", default-features = false }
+regex.workspace = true
+scraper = { version = "=0.29.0", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+zip.workspace = true
+
+[[test]]
+name = "parser_contracts"
+path = "../../../tests/backend/parsers/parser_contracts.rs"
+
+[[example]]
+name = "audit_corpus"
+path = "../../../tests/backend/parsers/audit_corpus.rs"
+
+[lints]
+workspace = true

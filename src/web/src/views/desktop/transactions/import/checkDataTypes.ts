@@ -1,0 +1,59 @@
+import type { TransactionType } from '@/core/transaction.ts';
+import type { MatchingSessionCandidateItem as NeutralMatchingSessionCandidateItem } from '@/models/bill_matching.ts';
+import type { ImportTransaction } from '@/models/imported_transaction.ts';
+
+import type { ImportCheckAnnotationFilterValue } from './checkDataAnnotation.ts';
+import type { ImportCheckDataFilterLike } from './checkDataFilters.ts';
+import type { ImportCheckLearningDecisionBaseline } from './checkDataLearning.ts';
+import type { ImportPreviewVisibleSignalFilterValue } from './checkDataMatching.ts';
+
+export interface ImportTransactionCheckDataFilter extends ImportCheckDataFilterLike {
+    transactionType: TransactionType | null;
+    signal: ImportPreviewVisibleSignalFilterValue | null;
+    annotation: ImportCheckAnnotationFilterValue;
+}
+
+export interface ImportTransactionCheckDataMenuGroup {
+    title: string;
+    summary?: string;
+    items: ImportTransactionCheckDataMenu[];
+}
+
+export interface ImportTransactionCheckDataMenu {
+    prependIcon?: string;
+    title: string;
+    subTitle?: string;
+    appendIcon?: string;
+    disabled?: boolean;
+    divider?: boolean;
+    items?: ImportTransactionCheckDataMenu[];
+    onClick?: () => void;
+}
+
+export type MatchingSessionCandidateItem = NeutralMatchingSessionCandidateItem;
+
+export interface TransferDecisionPreviewBaseline {
+    type: number;
+    categoryId: string;
+    sourceAccountId: string;
+    destinationAccountId: string;
+    recurringTemplateId: string;
+    recurringTemplateName: string;
+    recurringCandidateCount: number;
+    recurringMatchScore: number;
+    recurringMatchReasons: string;
+    recurringMatchedDate: string;
+    reviewStatus: string;
+    reviewedType: string;
+    suppressed: boolean;
+}
+
+export type ImportTransactionWithPreviewState = ImportTransaction & {
+    _previewId?: number;
+    _rowVersion?: number;
+    _previewDecisionBaseline?: TransferDecisionPreviewBaseline;
+    _shouldClearTransferDecision?: boolean;
+    _shouldClearLearningDecision?: boolean;
+    _shouldClearLlmDecision?: boolean;
+    _learningDecisionBaseline?: ImportCheckLearningDecisionBaseline;
+};

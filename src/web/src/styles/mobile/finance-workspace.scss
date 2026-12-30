@@ -1,0 +1,18 @@
+.finance-mobile {
+    --f7-block-margin-vertical: 20px;
+    --f7-list-margin-vertical: 20px;
+    --f7-block-title-margin-top: 28px;
+    --f7-list-inset-border-radius: 10px;
+
+    .page-content > .block { line-height: 1.65; font-size: 0.875rem; }
+    .page-content > .block-title { font-size: 0.9375rem; font-weight: 600; }
+    .page-content > .block > h2 { font-size: 1rem; margin-block: 0 12px; }
+    [data-testid='investment.profit'] { font-size: 1.875rem !important; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .item-after { font-variant-numeric: tabular-nums; }
+    .finance-mobile-basis {
+        color: var(--f7-text-color);
+        margin-bottom: 16px;
+        summary { cursor: pointer; font-weight: 500; }
+        p { margin-block: 10px 0; font-size: 0.8125rem; }
+    }
+}

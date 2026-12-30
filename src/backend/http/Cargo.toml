@@ -1,0 +1,136 @@
+[package]
+name = "bill-analyser-http"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+description = "Rust HTTP runtime for Bill Analyser."
+publish = false
+
+[lib]
+name = "bill_analyser_http"
+path = "lib.rs"
+
+[dependencies]
+axum.workspace = true
+bill-analyser-core = { path = "../core" }
+bill-analyser-db = { path = "../db" }
+bill-analyser-parsers = { path = "../parsers" }
+base64.workspace = true
+bcrypt.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+csv.workspace = true
+encoding_rs.workspace = true
+fernet.workspace = true
+http.workspace = true
+qrcodegen.workspace = true
+# WebAuthn's native verifier uses OpenSSL; vendor it to avoid a machine-local DLL prerequisite.
+openssl = { version = "=0.10.81", features = ["vendored"] }
+reqwest.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+walkdir.workspace = true
+webauthn-rs = { version = "=0.5.5", features = ["danger-allow-state-serialisation"] }
+zip.workspace = true
+
+[dev-dependencies]
+lopdf.workspace = true
+sqlx.workspace = true
+tower.workspace = true
+serde_cbor_2 = "=0.13.0"
+
+[[test]]
+name = "server_credentials_http"
+path = "../../../tests/backend/http/server_credentials_http.rs"
+
+[[test]]
+name = "tailscale_oidc_http"
+path = "../../../tests/backend/http/tailscale_oidc_http.rs"
+
+[[bin]]
+name = "bill_http_server"
+path = "bin/bill_http_server.rs"
+
+[[bin]]
+name = "bill_weaviate_derived_index"
+path = "bin/bill_weaviate_derived_index.rs"
+
+[[test]]
+name = "weaviate_runtime_contract"
+path = "../../../tests/backend/http/weaviate_runtime_contract.rs"
+
+[[test]]
+name = "import_runtime_contract"
+path = "../../../tests/backend/http/import_runtime_contract.rs"
+
+[[test]]
+name = "import_config_handler_contract"
+path = "../../../tests/backend/http/import_config_handler_contract.rs"
+
+[[test]]
+name = "auth_session_authority"
+path = "../../../tests/backend/http/auth_session_authority.rs"
+
+[[test]]
+name = "health_readiness"
+path = "../../../tests/backend/http/health_readiness.rs"
+
+[[test]]
+name = "outbound_user_agent_contract"
+path = "../../../tests/backend/http/outbound_user_agent_contract.rs"
+
+[[test]]
+name = "runtime_route_ownership_contract"
+path = "../../../tests/backend/http/runtime_route_ownership_contract.rs"
+
+[[test]]
+name = "account_sensitive_operations_contract"
+path = "../../../tests/backend/http/account_sensitive_operations_contract.rs"
+
+[[test]]
+name = "bill_route_input_contract"
+path = "../../../tests/backend/http/bill_route_input_contract.rs"
+
+[[test]]
+name = "ledger_list_contract"
+path = "../../../tests/backend/http/ledger_list_contract.rs"
+
+[[test]]
+name = "reconciliation_statement_contract"
+path = "../../../tests/backend/http/reconciliation_statement_contract.rs"
+
+[[test]]
+name = "investment_http"
+path = "../../../tests/backend/http/investment_http.rs"
+
+[[test]]
+name = "schedule_occurrences_http"
+path = "../../../tests/backend/http/schedule_occurrences_http.rs"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "runtime_cluster_http"
+path = "../../../tests/backend/http/runtime_cluster_http.rs"
+
+[[test]]
+name = "llm_scope_limits"
+path = "../../../tests/backend/http/llm_scope_limits.rs"
+
+[[test]]
+name = "budget_planned_http"
+path = "../../../tests/backend/http/budget_planned_http.rs"
+
+[[test]]
+name = "import_preview_performance"
+path = "../../../tests/backend/http/import_preview_performance.rs"

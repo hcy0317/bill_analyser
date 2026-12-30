@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+
+test('launcher uses text rendering and safe fixed IPC actions with error recovery',async()=>{
+ const elements=new Map(),buttons=[];
+ function element(tag='div'){const e={tag,children:[],textContent:'',value:'',disabled:false,append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},reset(){this.resetCalled=true;}};if(tag==='button')buttons.push(e);return e;}
+ for(const id of ['status','profiles','profile-form','name','primary','standby','authorization','login-code','cancel-login'])elements.set(id,element());elements.set('probe',element('button'));
+ const p={id:'test',name:'<script>literal</script>',primary:'https://bill.example'},calls=[];let consent=true,ready=true;
+ const api={list:async()=>[p],save:async value=>{calls.push(['save',value]);return [p];},open:async id=>calls.push(['open',id]),remove:async id=>{calls.push(['remove',id]);return [];},probe:async value=>{calls.push(['probe',value]);return {ready,status:503};}};
+ const timers=[];let pending=true;
+ api.cancelLogin=async()=>{};api.login=async()=>({userCode:'AABBCCDDEEFF'});api.pollLogin=async()=>({pending});
+ const context=vm.createContext({setTimeout:fn=>timers.push(fn),window:{billDesktop:api,confirm:()=>consent},document:{getElementById:id=>elements.get(id),createElement:element,querySelectorAll:()=>buttons}});
+ const filename=fileURLToPath(new URL('../ui/renderer.js',import.meta.url));
+ new vm.Script(await readFile(filename,'utf8'),{filename}).runInContext(context);
+ const flush=async()=>{for(let n=0;n<10;n++)await Promise.resolve();};await flush();
+ assert.equal(elements.get('profiles').children[0].children[0].children[0].textContent,p.name);
+ await buttons.find(b=>b.textContent==='浏览器登录').onclick();assert.equal(elements.get('login-code').textContent,'AABBCCDDEEFF');
+ await timers.shift()();pending=false;await timers.shift()();assert.equal(elements.get('authorization').hidden,true);
+ await buttons.find(b=>b.textContent==='浏览器登录').onclick();await elements.get('cancel-login').onclick();await timers.shift()();
+ await buttons.find(b=>b.textContent==='浏览器登录').onclick();api.pollLogin=async()=>{throw Error('expired');};await timers.shift()();assert.match(elements.get('status').textContent,/过期/);
+ await buttons.find(b=>b.textContent==='连接').onclick();assert.deepEqual(calls.at(-1),['open','test']);
+ consent=false;await buttons.find(b=>b.textContent==='移除').onclick();assert.equal(calls.filter(c=>c[0]==='remove').length,0);
+ consent=true;await buttons.find(b=>b.textContent==='移除').onclick();assert.equal(elements.get('profiles').textContent,'尚未保存服务器');
+ elements.get('name').value='New';elements.get('primary').value=p.primary;
+ elements.get('profile-form').onsubmit({preventDefault(){},target:elements.get('profile-form')});await flush();assert.equal(elements.get('profile-form').resetCalled,true);
+ await elements.get('probe').onclick();assert.equal(elements.get('status').textContent,'服务器已就绪');
+ ready=false;await elements.get('probe').onclick();assert.match(elements.get('status').textContent,/503/);
+ api.probe=async()=>{throw Error('private-token-must-not-leak');};await elements.get('probe').onclick();assert.ok(!elements.get('status').textContent.includes('private-token'));assert.ok(buttons.filter(b=>b.textContent!=='核验备用').every(b=>!b.disabled));
+ assert.ok(buttons.filter(b=>b.textContent==='核验备用').every(b=>b.disabled));
+ p.standby='https://standby.example';let writable=false,activeRequests=0;
+ api.inspectStandby=async()=>({nodeId:'standby',ledgerId:'ledger',epoch:2,writable,activeRequests});
+ api.openStandby=async id=>calls.push(['standby',id]);
+ elements.get('profile-form').onsubmit({preventDefault(){},target:elements.get('profile-form')});await flush();
+ const standby=buttons.filter(b=>b.textContent==='核验备用').at(-1);assert.equal(standby.disabled,false);
+ await standby.onclick();assert.match(elements.get('status').textContent,/尚不可切换/);
+ writable=true;activeRequests=1;await standby.onclick();assert.match(elements.get('status').textContent,/尚不可切换/);
+ activeRequests=0;consent=false;await standby.onclick();assert.notEqual(calls.at(-1)[0],'standby');
+ consent=true;await standby.onclick();assert.deepEqual(calls.at(-1),['standby','test']);
+});

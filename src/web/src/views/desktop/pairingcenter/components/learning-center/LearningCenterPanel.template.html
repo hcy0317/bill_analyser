@@ -1,0 +1,991 @@
+    <v-card variant="flat" class="learning-center-panel finance-workspace-panel">
+
+        <v-progress-linear v-if="loading" indeterminate color="primary" />
+
+        <v-card-text>
+            <div v-if="error" role="alert" class="finance-notice finance-notice--error mb-4">
+                {{ error }}
+                <v-btn variant="text" size="small" @click="clearError">{{ tt('Close') }}</v-btn>
+            </div>
+
+                            <!-- ── Suggestions Tab ── -->
+                            <template v-if="activeTab === 'suggestions'">
+                                <div class="learning-section-header"
+                                     :class="{ 'learning-section-header--empty': hideSectionTitle && hasHeaderActionsTarget }">
+                                    <h3 v-if="!hideSectionTitle" class="learning-section-title">{{ tt('Auto Suggestions') }}</h3>
+                                    <Teleport defer :disabled="!hasHeaderActionsTarget" :to="headerActionsTarget">
+                                     <div class="learning-section-actions"
+                                          :class="{
+                                              'learning-section-actions--external': hasHeaderActionsTarget,
+                                          }">
+                                        <v-btn class="learning-panel-action"
+                                               variant="outlined"
+                                               color="default"
+                                               :disabled="loading"
+                                               @click="handleGenerate">
+                                            {{ tt('Generate Suggestions') }}
+                                        </v-btn>
+                                        <v-btn class="learning-panel-action"
+                                               variant="outlined"
+                                               color="default"
+                                               :disabled="loading || selectedIds.length === 0"
+                                               @click="handleBatchAccept">
+                                            {{ tt('Batch Accept') }} ({{ selectedIds.length }})
+                                        </v-btn>
+                                        <v-btn class="learning-panel-refresh"
+                                               variant="text"
+                                               color="default"
+                                               :icon="true"
+                                               :loading="loading"
+                                               @click="refreshCurrentTab">
+                                            <v-icon :icon="mdiRefresh" />
+                                            <v-tooltip activator="parent">{{ tt('Refresh') }}</v-tooltip>
+                                        </v-btn>
+                                    </div>
+                                    </Teleport>
+                                </div>
+
+                                <div class="learning-inline-filter">
+                                    <v-chip size="small" variant="outlined" color="default" class="finance-tabular">
+                                        {{ filteredSuggestions.length }} / {{ suggestionsTotal }}
+                                    </v-chip>
+                                    <v-select v-model="statusFilter"
+                                              class="learning-status-select"
+                                              :items="suggestionStatusOptions"
+                                              item-title="title"
+                                              item-value="value"
+                                              density="compact"
+                                              variant="outlined"
+                                              hide-details
+                                              :aria-label="tt('Status')" />
+                                </div>
+
+                                <v-table class="table-striped learning-suggestions-table" hover density="comfortable">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:38px">
+                                                <v-checkbox-btn v-model="selectAll" :indeterminate="indeterminate"
+                                                                :disabled="loading || filteredSuggestions.length === 0"
+                                                                density="compact" hide-details />
+                                            </th>
+                                            <th>{{ tt('Match Pattern') }}</th>
+                                            <th>{{ tt('Features') }}</th>
+                                            <th>{{ tt('Suggested Action') }}</th>
+                                            <th class="text-center">{{ tt('Samples') }}</th>
+                                            <th>{{ tt('Status') }}</th>
+                                            <th class="text-center">{{ tt('Actions') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody v-if="loading">
+                                        <tr class="no-hover learning-table-state-row">
+                                            <td colspan="7" class="learning-table-state-cell">
+                                                <div class="finance-empty-stage finance-empty-stage--table" role="status" aria-live="polite">
+                                                    <v-progress-circular indeterminate color="primary" size="28" width="3" class="finance-empty-stage__icon" />
+                                                    <div class="finance-empty-stage__title">{{ tt('Loading') }}</div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                    <tbody v-else-if="filteredSuggestions.length > 0">
+                                        <tr v-for="item in filteredSuggestions" :key="item.id">
+                                            <td>
+                                                <v-checkbox-btn v-model="selectedIds" :value="item.id"
+                                                                density="compact" hide-details
+                                                                :disabled="item.status !== 'pending'" />
+                                            </td>
+                                            <td>
+                                                <div class="text-body-2 font-weight-medium">{{ translateMatchType(item.matchType) }}</div>
+                                                <div class="text-caption text-grey">{{ item.matchValue }}</div>
+                                            </td>
+                                            <td>
+                                                <div class="d-flex flex-wrap ga-1">
+                                                    <v-chip v-for="feat in getSuggestionFeatureChips(item)"
+                                                            :key="`${item.id}-${feat.key}`" size="x-small" variant="tonal" color="secondary">
+                                                        {{ tt(feat.labelKey) }}: {{ feat.value }}
+                                                    </v-chip>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div class="text-body-2">{{ item.summary || item.suggestedType }}</div>
+                                            </td>
+                                            <td class="text-center">
+                                                <v-chip size="x-small" color="info" variant="tonal" class="finance-tabular">{{ item.sampleCount }}</v-chip>
+                                            </td>
+                                            <td>
+                                                <v-chip size="small" variant="tonal" :color="statusColor(item.status)">
+                                                    {{ tt(statusLabel(item.status)) }}
+                                                </v-chip>
+                                            </td>
+                                            <td class="text-center">
+                                                <template v-if="item.status === 'pending'">
+                                                    <v-btn size="small" variant="text" color="success"
+                                                           :icon="true" @click="handleAccept(item.id)">
+                                                        <v-icon :icon="mdiCheck" />
+                                                        <v-tooltip activator="parent">{{ tt('Accept') }}</v-tooltip>
+                                                    </v-btn>
+                                                    <v-btn size="small" variant="text" color="error"
+                                                           :icon="true" @click="handleReject(item.id)">
+                                                        <v-icon :icon="mdiClose" />
+                                                        <v-tooltip activator="parent">{{ tt('Reject') }}</v-tooltip>
+                                                    </v-btn>
+                                                </template>
+                                                <span v-else class="text-grey text-caption">—</span>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                    <tbody v-else>
+                                        <tr class="no-hover learning-table-state-row">
+                                            <td colspan="7" class="learning-table-state-cell">
+                                                <div v-if="statusFilter" class="finance-empty-stage finance-empty-stage--table">
+                                                    <v-icon :icon="mdiFilterVariant" size="36" class="finance-empty-stage__icon" aria-hidden="true" />
+                                                    <div class="finance-empty-stage__title">{{ tt('No results') }}</div>
+                                                    <div class="finance-empty-stage__actions">
+                                                        <v-btn size="small" variant="outlined" color="default" @click="statusFilter = ''">
+                                                            {{ tt('Clear All Filters') }}
+                                                        </v-btn>
+                                                    </div>
+                                                </div>
+                                                <div v-else class="finance-empty-stage finance-empty-stage--table">
+                                                    <v-icon :icon="mdiLightbulbOutline" size="36" class="finance-empty-stage__icon" aria-hidden="true" />
+                                                    <div class="finance-empty-stage__title">{{ tt('No Suggestions') }}</div>
+                                                    <div class="finance-empty-stage__subtitle">
+                                                        {{ tt('Click Generate Suggestions to mine patterns from your transaction history.') }}
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </v-table>
+                            </template>
+
+                            <!-- ── Rules Tab ── -->
+                            <template v-if="activeTab === 'rules'">
+                                <div class="learning-section-header"
+                                     :class="{ 'learning-section-header--empty': hideSectionTitle && hasHeaderActionsTarget }">
+                                    <h3 v-if="!hideSectionTitle" class="learning-section-title">{{ tt('Learning Rules') }}</h3>
+                                    <Teleport defer :disabled="!hasHeaderActionsTarget" :to="headerActionsTarget">
+                                    <div class="learning-section-actions"
+                                         :class="{ 'learning-section-actions--external': hasHeaderActionsTarget }">
+                                        <v-chip size="small" variant="outlined" color="default" class="finance-tabular">
+                                            {{ filteredRules.length }} / {{ rulesTotal }}
+                                        </v-chip>
+                                        <v-btn variant="text"
+                                               class="learning-panel-refresh"
+                                               color="default"
+                                               :icon="true"
+                                               :loading="loading"
+                                               @click="refreshCurrentTab">
+                                            <v-icon :icon="mdiRefresh" />
+                                            <v-tooltip activator="parent">{{ tt('Refresh') }}</v-tooltip>
+                                        </v-btn>
+                                    </div>
+                                    </Teleport>
+                                </div>
+
+                                <v-table class="learning-rules-table table-striped"
+                                         hover
+                                         density="comfortable">
+                                    <thead>
+                                        <tr>
+                                            <th>
+                                                <v-menu v-model="ruleMatchTypeFilterMenu" location="bottom">
+                                                    <template #activator="{ props: menuProps }">
+                                                        <v-btn v-bind="menuProps"
+                                                               variant="text"
+                                                               density="compact"
+                                                               size="small"
+                                                               class="learning-header-button"
+                                                               :color="ruleMatchTypeFilter ? 'primary' : undefined">
+                                                            {{ tt('Match Pattern') }}
+                                                            <v-icon end size="16"
+                                                                    :icon="ruleMatchTypeFilter ? mdiFilterVariant : mdiChevronDown" />
+                                                        </v-btn>
+                                                    </template>
+                                                    <v-list class="learning-header-menu" density="compact" min-width="180">
+                                                        <v-list-item v-for="option in ruleMatchTypeOptions"
+                                                                     :key="option.value"
+                                                                     :value="option.value"
+                                                                     :class="{ 'list-item-selected': ruleMatchTypeFilter === option.value }"
+                                                                     :append-icon="ruleMatchTypeFilter === option.value ? mdiCheck : undefined"
+                                                                     @click="setRuleMatchTypeFilter(option.value)">
+                                                            <v-list-item-title>{{ option.title }}</v-list-item-title>
+                                                        </v-list-item>
+                                                    </v-list>
+                                                </v-menu>
+                                            </th>
+                                            <th>
+                                                <v-menu v-model="ruleFeatureFilterMenu"
+                                                        :close-on-content-click="false"
+                                                        location="bottom">
+                                                    <template #activator="{ props: menuProps }">
+                                                        <v-btn v-bind="menuProps"
+                                                               variant="text"
+                                                               density="compact"
+                                                               size="small"
+                                                               class="learning-header-button"
+                                                               :color="ruleFeatureFilterActive ? 'primary' : undefined">
+                                                            {{ tt('Features') }}
+                                                            <v-icon end size="16"
+                                                                    :icon="ruleFeatureFilterActive ? mdiFilterVariant : mdiChevronDown" />
+                                                        </v-btn>
+                                                    </template>
+                                                    <v-card class="learning-header-menu" min-width="280">
+                                                        <v-card-text class="pb-2">
+                                                            <v-text-field v-model="ruleFeatureFilter"
+                                                                          density="compact"
+                                                                          variant="outlined"
+                                                                          hide-details
+                                                                          clearable
+                                                                          :label="tt('Features')"
+                                                                          :placeholder="tt('Filter')" />
+                                                        </v-card-text>
+                                                        <v-card-actions class="pt-0">
+                                                            <v-spacer />
+                                                            <v-btn variant="text" size="small" @click="clearRuleFeatureFilter">
+                                                                {{ tt('Clear') }}
+                                                            </v-btn>
+                                                        </v-card-actions>
+                                                    </v-card>
+                                                </v-menu>
+                                            </th>
+                                            <th>
+                                                <v-menu v-model="ruleLearnedActionFilterMenu"
+                                                        :close-on-content-click="false"
+                                                        location="bottom">
+                                                    <template #activator="{ props: menuProps }">
+                                                        <v-btn v-bind="menuProps"
+                                                               variant="text"
+                                                               density="compact"
+                                                               size="small"
+                                                               class="learning-header-button"
+                                                               :color="ruleLearnedActionFilterActive ? 'primary' : undefined">
+                                                            {{ tt('Learned Action') }}
+                                                            <v-icon end size="16"
+                                                                    :icon="ruleLearnedActionFilterActive ? mdiFilterVariant : mdiChevronDown" />
+                                                        </v-btn>
+                                                    </template>
+                                                    <v-card class="learning-header-menu" min-width="280">
+                                                        <v-card-text class="pb-2">
+                                                            <v-text-field v-model="ruleLearnedActionFilter"
+                                                                          density="compact"
+                                                                          variant="outlined"
+                                                                          hide-details
+                                                                          clearable
+                                                                          :label="tt('Learned Action')"
+                                                                          :placeholder="tt('Filter')" />
+                                                        </v-card-text>
+                                                        <v-card-actions class="pt-0">
+                                                            <v-spacer />
+                                                            <v-btn variant="text" size="small" @click="clearRuleLearnedActionFilter">
+                                                                {{ tt('Clear') }}
+                                                            </v-btn>
+                                                        </v-card-actions>
+                                                    </v-card>
+                                                </v-menu>
+                                            </th>
+                                            <th>
+                                                <v-menu v-model="ruleEnabledFilterMenu" location="bottom">
+                                                    <template #activator="{ props: menuProps }">
+                                                        <v-btn v-bind="menuProps"
+                                                               variant="text"
+                                                               density="compact"
+                                                               size="small"
+                                                               class="learning-header-button"
+                                                               :color="ruleEnabledFilter !== 'all' ? 'primary' : undefined">
+                                                            {{ tt('Enabled') }}
+                                                            <v-icon end size="16"
+                                                                    :icon="ruleEnabledFilter !== 'all' ? mdiFilterVariant : mdiChevronDown" />
+                                                        </v-btn>
+                                                    </template>
+                                                    <v-list class="learning-header-menu" density="compact" min-width="160">
+                                                        <v-list-item v-for="option in ruleEnabledFilterOptions"
+                                                                     :key="option.value"
+                                                                     :value="option.value"
+                                                                     :class="{ 'list-item-selected': ruleEnabledFilter === option.value }"
+                                                                     :append-icon="ruleEnabledFilter === option.value ? mdiCheck : undefined"
+                                                                     @click="setRuleEnabledFilter(option.value)">
+                                                            <v-list-item-title>{{ option.title }}</v-list-item-title>
+                                                        </v-list-item>
+                                                    </v-list>
+                                                </v-menu>
+                                            </th>
+                                            <th>
+                                                <v-menu v-model="ruleAppliedFilterMenu" location="bottom">
+                                                    <template #activator="{ props: menuProps }">
+                                                        <v-btn v-bind="menuProps"
+                                                               variant="text"
+                                                               density="compact"
+                                                               size="small"
+                                                               class="learning-header-button"
+                                                               :color="ruleAppliedFilter !== 'all' ? 'primary' : undefined">
+                                                            {{ tt('Applied') }}
+                                                            <v-icon end size="16"
+                                                                    :icon="ruleAppliedFilter !== 'all' ? mdiFilterVariant : mdiChevronDown" />
+                                                        </v-btn>
+                                                    </template>
+                                                    <v-list class="learning-header-menu" density="compact" min-width="160">
+                                                        <v-list-item v-for="option in ruleAppliedFilterOptions"
+                                                                     :key="option.value"
+                                                                     :value="option.value"
+                                                                     :class="{ 'list-item-selected': ruleAppliedFilter === option.value }"
+                                                                     :append-icon="ruleAppliedFilter === option.value ? mdiCheck : undefined"
+                                                                     @click="setRuleAppliedFilter(option.value)">
+                                                            <v-list-item-title>{{ option.title }}</v-list-item-title>
+                                                        </v-list-item>
+                                                    </v-list>
+                                                </v-menu>
+                                            </th>
+                                            <th class="text-center">{{ tt('Actions') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody v-if="loading">
+                                        <tr class="no-hover learning-table-state-row">
+                                            <td colspan="6" class="learning-table-state-cell">
+                                                <div class="finance-empty-stage finance-empty-stage--table" role="status" aria-live="polite">
+                                                    <v-progress-circular indeterminate color="primary" size="28" width="3" class="finance-empty-stage__icon" />
+                                                    <div class="finance-empty-stage__title">{{ tt('Loading') }}</div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                    <tbody v-else-if="filteredRules.length > 0">
+                                        <tr v-for="rule in filteredRules" :key="rule.id">
+                                            <td class="text-center">
+                                                <v-chip size="small" variant="tonal" color="info">
+                                                    {{ translateMatchType(rule.matchType) }}
+                                                </v-chip>
+                                            </td>
+                                            <td class="text-center">
+                                                <div class="learning-rules-feature-cell d-flex flex-wrap ga-1 align-center justify-center">
+                                                    <v-chip v-if="rule.matchValue && getRuleFeatureChips(rule).length === 0"
+                                                            size="x-small"
+                                                            variant="outlined"
+                                                            color="primary">
+                                                        {{ rule.matchValue }}
+                                                    </v-chip>
+                                                    <v-chip v-for="feat in getRuleFeatureChips(rule)"
+                                                            :key="`${rule.id}-${feat.key}`" size="x-small" variant="tonal" color="secondary">
+                                                        {{ tt(feat.labelKey) }}: {{ feat.value }}
+                                                    </v-chip>
+                                                </div>
+                                            </td>
+                                            <td class="text-center">
+                                                <div class="d-flex flex-wrap ga-1 align-center justify-center">
+                                                    <span class="text-body-2">{{ rule.learnedType }}</span>
+                                                    <v-chip v-if="rule.learnedCategoryName" size="x-small" color="success" variant="tonal">
+                                                        {{ rule.learnedCategoryName }}
+                                                    </v-chip>
+                                                    <v-chip v-if="rule.learnedSourceAccountName" size="x-small" color="primary" variant="outlined">
+                                                        {{ rule.learnedSourceAccountName }}
+                                                    </v-chip>
+                                                    <v-chip v-if="rule.learnedDestinationAccountName" size="x-small" color="default" variant="outlined">
+                                                        {{ rule.learnedDestinationAccountName }}
+                                                    </v-chip>
+                                                </div>
+                                            </td>
+                                            <td class="text-center">
+                                                <v-switch density="compact" color="success" hide-details
+                                                          :model-value="rule.enabled"
+                                                          @update:model-value="(v: boolean | null) => handleToggleRule(rule.id, !!v)" />
+                                            </td>
+                                            <td class="text-center">
+                                                <v-chip size="x-small" color="info" variant="tonal" class="finance-tabular">{{ rule.appliedCount }}</v-chip>
+                                            </td>
+                                            <td class="text-center">
+                                                <div class="learning-rules-actions">
+                                                    <v-btn size="small" variant="text" color="primary"
+                                                           :icon="true" @click="openEditRuleDialog(rule)">
+                                                        <v-icon :icon="mdiPencil" />
+                                                        <v-tooltip activator="parent">{{ tt('Edit') }}</v-tooltip>
+                                                    </v-btn>
+                                                    <v-btn size="small" variant="text" color="error"
+                                                           :icon="true" @click="handleDeleteRule(rule.id)">
+                                                        <v-icon :icon="mdiDelete" />
+                                                        <v-tooltip activator="parent">{{ tt('Delete') }}</v-tooltip>
+                                                    </v-btn>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                    <tbody v-else>
+                                        <tr class="no-hover learning-table-state-row">
+                                            <td colspan="6" class="learning-table-state-cell">
+                                                <div v-if="ruleMatchTypeFilter || ruleFeatureFilterActive || ruleLearnedActionFilterActive || ruleEnabledFilter !== 'all' || ruleAppliedFilter !== 'all'"
+                                                     class="finance-empty-stage finance-empty-stage--table">
+                                                    <v-icon :icon="mdiFilterVariant" size="36" class="finance-empty-stage__icon" aria-hidden="true" />
+                                                    <div class="finance-empty-stage__title">{{ tt('No results') }}</div>
+                                                    <div class="finance-empty-stage__actions">
+                                                        <v-btn size="small"
+                                                               variant="outlined"
+                                                               color="default"
+                                                               @click="setRuleMatchTypeFilter(''); clearRuleFeatureFilter(); clearRuleLearnedActionFilter(); setRuleEnabledFilter('all'); setRuleAppliedFilter('all')">
+                                                            {{ tt('Clear All Filters') }}
+                                                        </v-btn>
+                                                    </div>
+                                                </div>
+                                                <div v-else class="finance-empty-stage finance-empty-stage--table">
+                                                    <v-icon :icon="mdiBookOpenPageVariant" size="36" class="finance-empty-stage__icon" aria-hidden="true" />
+                                                    <div class="finance-empty-stage__title">{{ tt('No Rules') }}</div>
+                                                    <div class="finance-empty-stage__subtitle">
+                                                        {{ tt('Accept suggestions to create learning rules that auto-classify future imports.') }}
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </v-table>
+                            </template>
+
+            <template v-if="activeTab === 'llm-config'">
+                                <!-- LLM 多配置管理 -->
+                                <div class="learning-section-header"
+                                     :class="{ 'learning-section-header--empty': hideSectionTitle && hasHeaderActionsTarget }">
+                                    <h3 v-if="!hideSectionTitle" class="learning-section-title">{{ tt('LLM Config') }}</h3>
+                                    <Teleport defer :disabled="!hasHeaderActionsTarget" :to="headerActionsTarget">
+                                    <div class="learning-section-actions"
+                                         :class="{ 'learning-section-actions--external': hasHeaderActionsTarget }">
+                                        <v-btn class="learning-panel-action"
+                                               variant="outlined"
+                                               color="default"
+                                               :disabled="loading"
+                                               @click="openAddConfigDialog">
+                                            {{ tt('Add model connection') }}
+                                        </v-btn>
+                                        <settings-json-import-export-button
+                                            section-key="llmConfigs"
+                                            filename-prefix="llm-configs"
+                                            :disabled="loading || llmConfigLoading"
+                                            password-required-for-export
+                                            @imported="loadLLMConfigs"
+                                        />
+                                        <v-btn class="learning-panel-refresh"
+                                               variant="text"
+                                               color="default"
+                                               :icon="true"
+                                               :loading="loading"
+                                               @click="refreshCurrentTab">
+                                            <v-icon :icon="mdiRefresh" />
+                                            <v-tooltip activator="parent">{{ tt('Refresh') }}</v-tooltip>
+                                        </v-btn>
+                                    </div>
+                                    </Teleport>
+                                </div>
+                                <p class="text-body-2 text-medium-emphasis mb-5">
+                                    {{ tt('Connect one model service, test it, then choose which saved connection Bill Analyser should use.') }}
+                                </p>
+                                <div v-if="loading && llmSavedConfigs.length === 0"
+                                     class="finance-empty-stage"
+                                     role="status"
+                                     aria-live="polite">
+                                    <v-progress-circular indeterminate color="primary" size="28" width="3" class="finance-empty-stage__icon" />
+                                    <div class="finance-empty-stage__title">{{ tt('Loading') }}</div>
+                                </div>
+                                <div v-else-if="llmSavedConfigs.length > 0" class="llm-config-saved-grid mb-1">
+                                    <div v-for="cfg in llmSavedConfigs" :key="cfg.id" class="llm-config-saved-grid__item">
+                                        <v-card variant="outlined" class="llm-config-saved-card h-100"
+                                                :class="{ 'llm-config-saved-card--active': cfg.is_active }">
+                                            <v-card-text class="llm-config-saved-card__body">
+                                                <div class="llm-config-saved-card__header">
+                                                    <div class="llm-config-saved-card__identity">
+                                                        <div class="llm-config-saved-card__title text-subtitle-1 font-weight-medium text-wrap">
+                                                            {{ cfg.name }}
+                                                        </div>
+                                                    </div>
+                                                    <v-chip v-if="cfg.is_active" size="small" color="primary" variant="outlined" class="flex-shrink-0">
+                                                        <v-icon :icon="mdiCheck" start size="small" />
+                                                        {{ tt('Current connection') }}
+                                                    </v-chip>
+                                                    <v-chip v-else size="small" color="default" variant="outlined" class="flex-shrink-0">
+                                                        {{ tt('Saved') }}
+                                                    </v-chip>
+                                                </div>
+                                                <dl class="llm-config-saved-card__meta">
+                                                    <div class="llm-config-saved-card__meta-item">
+                                                        <dt>{{ tt('Provider') }}</dt>
+                                                        <dd>{{ llmProviderLabel(cfg.provider) }}</dd>
+                                                    </div>
+                                                    <div class="llm-config-saved-card__meta-item">
+                                                        <dt>{{ tt('Model') }}</dt>
+                                                        <dd class="text-truncate" :title="cfg.model">{{ cfg.model }}</dd>
+                                                    </div>
+                                                    <div v-if="cfg.base_url" class="llm-config-saved-card__meta-item llm-config-saved-card__meta-item--full">
+                                                        <dt>{{ tt('Base URL') }}</dt>
+                                                        <dd class="text-truncate" :title="cfg.base_url">{{ cfg.base_url }}</dd>
+                                                    </div>
+                                                    <div v-if="cfg.provider === 'openai_compatible'" class="llm-config-saved-card__meta-item llm-config-saved-card__meta-item--full">
+                                                        <dt>{{ tt('API protocol') }}</dt>
+                                                        <dd>{{ llmApiProtocolLabel(cfg.advanced_settings?.api_protocol) }}</dd>
+                                                    </div>
+                                                </dl>
+                                            </v-card-text>
+                                            <v-divider />
+                                            <v-card-actions class="llm-config-saved-card__actions">
+                                                <v-btn v-if="!cfg.is_active" size="small" variant="outlined" color="primary"
+                                                       :disabled="loading"
+                                                       @click="handleActivateConfig(cfg.id)">
+                                                    {{ tt('Use this connection') }}
+                                                </v-btn>
+                                                <v-btn size="small" variant="outlined" color="default"
+                                                       :loading="testingConfigId === cfg.id"
+                                                       :disabled="loading || (testingConfigId !== null && testingConfigId !== cfg.id)"
+                                                       @click="handleTestConfig(cfg.id)">
+                                                    {{ tt('Test connection') }}
+                                                </v-btn>
+                                                <v-btn size="small" variant="text" color="default"
+                                                       :prepend-icon="mdiPencil"
+                                                       :disabled="loading"
+                                                       @click="openEditConfigDialog(cfg)">
+                                                    {{ tt('Edit') }}
+                                                </v-btn>
+                                                <v-spacer />
+                                                <v-btn size="small" variant="text" color="error" :icon="true"
+                                                       :disabled="loading"
+                                                       @click="handleDeleteConfig(cfg.id)">
+                                                    <v-icon :icon="mdiDelete" size="small" />
+                                                    <v-tooltip activator="parent">{{ tt('Delete') }}</v-tooltip>
+                                                </v-btn>
+                                            </v-card-actions>
+                                        </v-card>
+                                    </div>
+                                </div>
+                                <div v-else class="finance-empty-stage">
+                                    <v-icon :icon="mdiRobotOutline" size="36" class="finance-empty-stage__icon" aria-hidden="true" />
+                                    <div class="finance-empty-stage__title">{{ tt('No model connection yet') }}</div>
+                                    <div class="finance-empty-stage__subtitle">
+                                        {{ tt('Add a connection. Common services only need an API key; recommended model and address values are filled for you.') }}
+                                    </div>
+                                    <div class="finance-empty-stage__actions">
+                                        <v-btn color="default" variant="outlined" :disabled="loading" @click="openAddConfigDialog">
+                                            {{ tt('Add model connection') }}
+                                        </v-btn>
+                                    </div>
+                                </div>
+
+            </template>
+
+            <template v-if="activeTab === 'llm'">
+                                <!-- 建议规则列表 -->
+                                <div class="learning-section-header"
+                                     :class="{ 'learning-section-header--empty': hideSectionTitle && hasHeaderActionsTarget }">
+                                    <h3 v-if="!hideSectionTitle" class="learning-section-title">{{ tt('Suggested Rules') }}</h3>
+                                     <Teleport defer :disabled="!hasHeaderActionsTarget" :to="headerActionsTarget">
+                                     <div class="learning-section-actions"
+                                          :class="{
+                                              'learning-section-actions--external': hasHeaderActionsTarget,
+                                          }">
+                                        <v-btn class="learning-panel-action"
+                                               variant="outlined"
+                                               color="default"
+                                               :disabled="loading"
+                                               @click="handleLLMGenerate">
+                                            {{ tt('Generate Suggestions') }}
+                                        </v-btn>
+                                        <v-btn class="learning-panel-action"
+                                               variant="outlined"
+                                               color="default"
+                                               :disabled="loading || selectedLLMIds.length === 0"
+                                               @click="handleLLMBatchAccept">
+                                            {{ tt('Batch Accept') }} ({{ selectedLLMIds.length }})
+                                        </v-btn>
+                                        <v-btn class="learning-panel-refresh"
+                                               variant="text"
+                                               color="default"
+                                               :icon="true"
+                                               :loading="loading"
+                                               @click="refreshCurrentTab">
+                                            <v-icon :icon="mdiRefresh" />
+                                            <v-tooltip activator="parent">{{ tt('Refresh') }}</v-tooltip>
+                                        </v-btn>
+                                    </div>
+                                    </Teleport>
+                                </div>
+
+                                <div class="learning-inline-filter">
+                                    <div class="learning-inline-filter__meta">
+                                        <v-chip v-if="llmPendingCount > 0"
+                                                size="small"
+                                                color="warning"
+                                                variant="outlined"
+                                                class="finance-tabular">
+                                            {{ llmPendingCount }} {{ tt('Pending') }}
+                                        </v-chip>
+                                    </div>
+                                    <v-select v-model="llmStatusFilter"
+                                              class="learning-status-select"
+                                              :items="llmStatusOptions"
+                                              item-title="title"
+                                              item-value="value"
+                                              density="compact"
+                                              variant="outlined"
+                                              hide-details
+                                              :aria-label="tt('Status')" />
+                                </div>
+
+                                <v-table class="table-striped learning-llm-table" hover density="comfortable">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:38px">
+                                                <v-checkbox-btn v-model="selectAllLLM"
+                                                                :indeterminate="llmIndeterminate"
+                                                                :disabled="loading || filteredLLMCandidates.length === 0"
+                                                                density="compact"
+                                                                hide-details />
+                                            </th>
+                                            <th>{{ tt('Type') }}</th>
+                                            <th>{{ tt('Rule Content') }}</th>
+                                            <th>{{ tt('Target') }}</th>
+                                            <th>{{ tt('Confidence') }}</th>
+                                            <th>{{ tt('Status') }}</th>
+                                            <th class="text-center">{{ tt('Actions') }}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody v-if="loading">
+                                        <tr class="no-hover learning-table-state-row">
+                                            <td colspan="7" class="learning-table-state-cell">
+                                                <div class="finance-empty-stage finance-empty-stage--table" role="status" aria-live="polite">
+                                                    <v-progress-circular indeterminate color="primary" size="28" width="3" class="finance-empty-stage__icon" />
+                                                    <div class="finance-empty-stage__title">{{ tt('Loading') }}</div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                    <tbody v-else-if="filteredLLMCandidates.length > 0">
+                                        <tr v-for="candidate in filteredLLMCandidates" :key="candidate.id">
+                                            <td>
+                                                <v-checkbox-btn v-model="selectedLLMIds"
+                                                                :value="candidate.id"
+                                                                density="compact"
+                                                                hide-details
+                                                                :disabled="candidate.status !== 'pending'" />
+                                            </td>
+                                            <td>
+                                                <v-chip size="x-small" variant="tonal" color="info">
+                                                    {{ candidate.rule_type || candidate.type || 'keyword' }}
+                                                </v-chip>
+                                            </td>
+                                            <td>
+                                                <div class="text-body-2 font-weight-medium">{{ candidate.rule_content || candidate.expression || '-' }}</div>
+                                                <div v-if="candidate.reason" class="text-caption text-grey">{{ candidate.reason }}</div>
+                                            </td>
+                                            <td>{{ candidate.target_name || candidate.category_name || candidate.target_category || candidate.suggested_account_name || '-' }}</td>
+                                            <td>
+                                                <v-chip size="x-small" variant="tonal" class="finance-tabular" :color="confidenceColor(candidate.confidence ?? 0)">
+                                                    {{ ((candidate.confidence || 0) * 100).toFixed(0) }}%
+                                                </v-chip>
+                                            </td>
+                                            <td>
+                                                <v-chip size="small" variant="tonal" :color="llmStatusColor(candidate.status)">
+                                                    {{ llmStatusLabel(candidate.status) }}
+                                                </v-chip>
+                                            </td>
+                                            <td class="text-center">
+                                                <template v-if="candidate.status === 'pending'">
+                                                    <v-btn size="small" variant="text" color="success"
+                                                           :icon="true" @click="handleLLMAccept(candidate.id)">
+                                                        <v-icon :icon="mdiCheck" />
+                                                        <v-tooltip activator="parent">{{ tt('Accept') }}</v-tooltip>
+                                                    </v-btn>
+                                                    <v-btn size="small" variant="text" color="error"
+                                                           :icon="true" @click="handleLLMReject(candidate.id)">
+                                                        <v-icon :icon="mdiClose" />
+                                                        <v-tooltip activator="parent">{{ tt('Reject') }}</v-tooltip>
+                                                    </v-btn>
+                                                </template>
+                                                <span v-else class="text-grey text-caption">—</span>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                    <tbody v-else>
+                                        <tr class="no-hover learning-table-state-row">
+                                            <td colspan="7" class="learning-table-state-cell">
+                                                <div v-if="llmStatusFilter" class="finance-empty-stage finance-empty-stage--table">
+                                                    <v-icon :icon="mdiFilterVariant" size="36" class="finance-empty-stage__icon" aria-hidden="true" />
+                                                    <div class="finance-empty-stage__title">{{ tt('No results') }}</div>
+                                                    <div class="finance-empty-stage__actions">
+                                                        <v-btn size="small" variant="outlined" color="default" @click="llmStatusFilter = ''">
+                                                            {{ tt('Clear All Filters') }}
+                                                        </v-btn>
+                                                    </div>
+                                                </div>
+                                                <div v-else class="finance-empty-stage finance-empty-stage--table">
+                                                    <v-icon :icon="mdiRobotOutline" size="36" class="finance-empty-stage__icon" aria-hidden="true" />
+                                                    <div class="finance-empty-stage__title">{{ tt('No Suggested Rules') }}</div>
+                                                    <div class="finance-empty-stage__subtitle">
+                                                        {{ tt('No LLM suggested rules are waiting for review.') }}
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </v-table>
+            </template>
+        </v-card-text>
+    </v-card>
+
+    <!-- Edit Rule Dialog -->
+    <v-dialog v-model="editRuleDialog" max-width="640" persistent>
+        <v-card class="pa-2 pa-sm-4 pa-md-8">
+            <template #title>
+                <div class="d-flex align-center justify-center">
+                    <div class="d-flex w-100 align-center justify-center">
+                        <h4 class="text-h4">{{ tt('Edit Rule') }}</h4>
+                    </div>
+                    <v-btn density="comfortable" color="default" variant="text" class="ms-2"
+                           :icon="true" @click="editRuleDialog = false">
+                        <v-icon :icon="mdiClose" size="24" />
+                    </v-btn>
+                </div>
+            </template>
+            <v-card-text class="mt-md-4 pt-0">
+                <v-text-field v-model="editRuleForm.matchValue" :label="tt('Match Value')"
+                              density="compact" class="mb-3" />
+                <v-text-field v-model="editRuleForm.learnedType" :label="tt('Learned Type')"
+                              density="compact" class="mb-3" />
+            </v-card-text>
+            <v-card-actions>
+                <v-spacer />
+                <v-btn variant="text" @click="editRuleDialog = false">{{ tt('Cancel') }}</v-btn>
+                <v-btn color="primary" variant="tonal" :loading="editRuleSaving"
+                       @click="saveEditRule">{{ tt('Save') }}</v-btn>
+            </v-card-actions>
+        </v-card>
+    </v-dialog>
+
+    <!-- Add Config Dialog -->
+    <v-dialog v-model="addConfigDialog"
+              class="llm-config-dialog"
+              width="calc(100vw - 32px)"
+              max-width="720"
+              persistent>
+        <v-card class="pa-2 pa-sm-4 pa-md-8">
+            <template #title>
+                <div class="d-flex align-center justify-center">
+                    <div class="d-flex w-100 align-center justify-center">
+                        <h4 class="text-h4">{{ llmConfigDialogTitle }}</h4>
+                    </div>
+                    <v-btn density="comfortable" color="default" variant="text" class="ms-2"
+                           :icon="true" @click="closeAddConfigDialog">
+                        <v-icon :icon="mdiClose" size="24" />
+                    </v-btn>
+                </div>
+            </template>
+            <form autocomplete="off" @submit.prevent="saveNewConfig">
+                <v-card-text class="llm-config-dialog-content mt-md-4 pt-0">
+                    <input class="llm-config-autofill-decoy" type="text" name="username"
+                           autocomplete="username" tabindex="-1" aria-hidden="true" />
+                    <input class="llm-config-autofill-decoy" type="password" name="password"
+                           autocomplete="current-password" tabindex="-1" aria-hidden="true" />
+
+                    <p class="text-body-2 text-medium-emphasis mb-5">
+                        {{ tt('Common services only need an API key. Model, address, and safe Bill Analyser prompts are filled automatically.') }}
+                    </p>
+
+                    <section class="llm-config-step">
+                        <div class="llm-config-step__heading">
+                            <v-chip size="small" color="primary" variant="tonal">1</v-chip>
+                            <div>
+                                <div class="text-subtitle-1 font-weight-medium">{{ tt('1. Choose model service') }}</div>
+                                <div class="text-body-2 text-medium-emphasis">{{ tt('Choose the company or local service that provides the model.') }}</div>
+                            </div>
+                        </div>
+                        <v-select v-model="newConfigForm.provider" :label="tt('Model service')"
+                                  :items="llmProviderOptions" item-title="title" item-value="value"
+                                  :name="llmConfigFieldNames.provider" autocomplete="off"
+                                  density="comfortable" variant="outlined" hide-details
+                                  @update:model-value="selectLLMProvider" />
+                        <div class="text-body-2 text-medium-emphasis mt-3">
+                            <div class="d-flex flex-wrap align-center ga-2">
+                                <span>{{ selectedLLMProviderOption.description }}</span>
+                                <v-chip size="x-small" variant="outlined">
+                                    {{ tt(selectedLLMProviderOption.location === 'local' ? 'Runs on this server' : selectedLLMProviderOption.location === 'cloud' ? 'Cloud service' : 'Custom service address') }}
+                                </v-chip>
+                                <v-chip v-if="selectedLLMProviderOption.recommended" size="x-small" color="primary" variant="tonal">
+                                    {{ tt('Recommended') }}
+                                </v-chip>
+                            </div>
+                        </div>
+                    </section>
+
+                    <v-divider class="my-5" />
+
+                    <section class="llm-config-step">
+                        <div class="llm-config-step__heading">
+                            <v-chip size="small" color="primary" variant="tonal">2</v-chip>
+                            <div>
+                                <div class="text-subtitle-1 font-weight-medium">{{ tt('2. Enter connection details') }}</div>
+                                <div class="text-body-2 text-medium-emphasis">{{ tt('Use the values from your model service account. You can keep the suggested model and address.') }}</div>
+                            </div>
+                        </div>
+                        <v-text-field v-if="newConfigForm.credential_mode === 'api_key' && selectedLLMProviderOption.apiKeyRequired !== false"
+                                      v-model="newConfigForm.api_key" :label="tt('API Key')"
+                                      :name="llmConfigFieldNames.apiKey" :readonly="autofillFieldsLocked"
+                                      autocomplete="new-password" data-lpignore="true" data-1p-ignore="true"
+                                      @focus="unlockAutofillFields" density="comfortable"
+                                      variant="outlined" type="password"
+                                      :hint="editingConfigId === null
+                                          ? tt('The key is stored encrypted or redacted by the server and is never shown again.')
+                                          : tt('Leave blank to keep the saved credential.')"
+                                      persistent-hint :placeholder="selectedLLMProviderOption.apiKeyPlaceholder" />
+                        <p v-else-if="selectedLLMProviderOption.apiKeyRequired === false"
+                           class="text-body-2 text-medium-emphasis mb-4">
+                            {{ tt('This local service does not require an API key.') }}
+                        </p>
+                        <v-row>
+                            <v-col cols="12" md="6">
+                                <v-text-field v-model="newConfigForm.model" :label="tt('Model')"
+                                              :name="llmConfigFieldNames.model" :readonly="autofillFieldsLocked"
+                                              autocomplete="off" data-lpignore="true" data-1p-ignore="true"
+                                              @focus="unlockAutofillFields" density="comfortable"
+                                              variant="outlined" :hint="tt('Keep the suggested value unless your service uses another model ID.')"
+                                              persistent-hint :placeholder="selectedLLMProviderOption.modelPlaceholder" />
+                            </v-col>
+                            <v-col cols="12" md="6">
+                                <v-text-field v-model="newConfigForm.base_url" :label="tt('Service address')"
+                                              :name="llmConfigFieldNames.baseUrl" :readonly="autofillFieldsLocked"
+                                              autocomplete="off" data-lpignore="true" data-1p-ignore="true"
+                                              @focus="unlockAutofillFields" density="comfortable"
+                                              variant="outlined" :hint="selectedLLMProviderOption.requiresBaseUrl ? tt('Required for this service.') : tt('Already filled for this service; change only when needed.')"
+                                              persistent-hint :placeholder="selectedLLMProviderOption.baseUrlPlaceholder" />
+                            </v-col>
+                        </v-row>
+                        <v-select v-if="newConfigForm.provider === 'openai_compatible'"
+                                  v-model="newConfigForm.api_protocol"
+                                  :label="tt('API protocol')"
+                                  :items="llmApiProtocolOptions"
+                                  item-title="title" item-value="value"
+                                  :name="llmConfigFieldNames.apiProtocol"
+                                  density="comfortable" variant="outlined"
+                                  :hint="tt('Auto detect tries Responses API first, then Chat Completions when the endpoint is incompatible.')"
+                                  persistent-hint />
+                        <v-expansion-panels variant="accordion" class="mt-2">
+                            <v-expansion-panel>
+                                <v-expansion-panel-title>{{ tt('Other sign-in methods (expert)') }}</v-expansion-panel-title>
+                                <v-expansion-panel-text>
+                                    <p role="note" class="text-body-2 mb-4">
+                                        {{ tt('Only use credential JSON when your provider explicitly supplies it. Most users should keep API Key.') }}
+                                    </p>
+                                    <v-btn v-if="newConfigForm.credential_mode === 'api_key'" variant="outlined" color="default"
+                                           @click="llmConnectionMode = 'oauth'">
+                                        {{ tt('Use credential JSON') }}
+                                    </v-btn>
+                                    <template v-else>
+                                        <v-select v-model="newConfigForm.credential_mode"
+                                                  :label="tt('Credential Format')"
+                                                  :items="llmOAuthCredentialModeOptions"
+                                                  item-title="title" item-value="value" autocomplete="off"
+                                                  density="comfortable" variant="outlined" />
+                                        <v-textarea v-model="newConfigForm.credential_json"
+                                                    :label="tt('Credential JSON')"
+                                                    :name="llmConfigFieldNames.credentialJson"
+                                                    :hint="tt('Paste the complete credential JSON. Token refresh settings are detected automatically.')"
+                                                    persistent-hint autocomplete="off"
+                                                    data-lpignore="true" data-1p-ignore="true"
+                                                    density="comfortable" variant="outlined" rows="6" auto-grow />
+                                        <v-btn variant="text" color="primary" @click="llmConnectionMode = 'api'">
+                                            {{ tt('Use API Key instead') }}
+                                        </v-btn>
+                                    </template>
+                                </v-expansion-panel-text>
+                            </v-expansion-panel>
+                        </v-expansion-panels>
+                    </section>
+
+                    <v-divider class="my-5" />
+
+                    <section class="llm-config-step">
+                        <div class="llm-config-step__heading">
+                            <v-chip size="small" color="primary" variant="tonal">3</v-chip>
+                            <div>
+                                <div class="text-subtitle-1 font-weight-medium">{{ tt('3. Save and use') }}</div>
+                                <div class="text-body-2 text-medium-emphasis">{{ tt('The first saved connection becomes active automatically. You can test it from the connection card.') }}</div>
+                            </div>
+                        </div>
+                        <v-text-field v-model="newConfigForm.name" :label="tt('Connection name (optional)')"
+                                      :name="llmConfigFieldNames.name" :readonly="autofillFieldsLocked"
+                                      autocomplete="off" data-lpignore="true" data-1p-ignore="true"
+                                      @focus="unlockAutofillFields" density="comfortable"
+                                      variant="outlined" :hint="tt('Used only to help you identify this connection.')"
+                                      persistent-hint placeholder="My OpenAI Config" />
+                    </section>
+
+                    <v-expansion-panels variant="accordion" class="mt-5">
+                        <v-expansion-panel>
+                            <v-expansion-panel-title>{{ tt('Expert settings; normally unchanged') }}</v-expansion-panel-title>
+                            <v-expansion-panel-text>
+                                <v-switch v-model="newConfigForm.advancedMode" :label="tt('Enable expert overrides')"
+                                          color="primary" density="compact" hide-details class="mb-3" />
+                                <v-row v-if="newConfigForm.advancedMode">
+                                    <v-col cols="12">
+                                        <v-select v-model="newConfigForm.reasoning_depth"
+                                                  :label="tt('Reasoning Depth')" :items="llmReasoningDepthOptions"
+                                                  item-title="title" item-value="value" autocomplete="off"
+                                                  density="comfortable" variant="outlined" />
+                                    </v-col>
+                                    <v-col cols="12" md="6">
+                                        <v-text-field v-model="newConfigForm.temperature"
+                                                      :label="tt('Temperature')" :name="llmConfigFieldNames.temperature"
+                                                      type="number" min="0" max="2" step="0.1"
+                                                      density="comfortable" variant="outlined" />
+                                    </v-col>
+                                    <v-col cols="12" md="6">
+                                        <v-text-field v-model="newConfigForm.max_tokens"
+                                                      :label="tt('Max Tokens')" :name="llmConfigFieldNames.maxTokens"
+                                                      type="number" min="1" step="1"
+                                                      density="comfortable" variant="outlined" />
+                                    </v-col>
+                                    <v-col cols="12">
+                                        <v-switch v-model="newConfigForm.customPrompts" :label="tt('Customize Bill Analyser prompts')"
+                                                  color="primary" density="compact" hide-details />
+                                        <p v-if="!newConfigForm.customPrompts" role="status" class="text-body-2 text-medium-emphasis mt-3">
+                                            {{ tt('System-managed prompts are active and will follow the current Bill Analyser output contracts.') }}
+                                        </p>
+                                    </v-col>
+                                    <template v-if="newConfigForm.customPrompts">
+                                        <v-col cols="12" class="d-flex flex-wrap align-center ga-2">
+                                            <span class="text-body-2 text-medium-emphasis">
+                                                {{ tt('Custom prompts must preserve JSON, category ID, account ID, and rule-expression contracts.') }}
+                                            </span>
+                                            <v-spacer />
+                                            <v-btn variant="text" color="primary" @click="restoreRecommendedPrompts">
+                                                {{ tt('Restore recommended prompts') }}
+                                            </v-btn>
+                                        </v-col>
+                                        <v-col cols="12">
+                                            <v-textarea v-model="newConfigForm.system_prompt"
+                                                        :label="tt('System Prompt')" :name="llmConfigFieldNames.systemPrompt"
+                                                        autocomplete="off" density="comfortable" variant="outlined"
+                                                        rows="3" auto-grow />
+                                        </v-col>
+                                        <v-col cols="12">
+                                            <v-textarea v-model="newConfigForm.classification_prompt_template"
+                                                        :label="tt('Classification Prompt Template')"
+                                                        :name="llmConfigFieldNames.classificationPrompt"
+                                                        autocomplete="off" density="comfortable" variant="outlined"
+                                                        rows="3" auto-grow />
+                                        </v-col>
+                                        <v-col cols="12">
+                                            <v-textarea v-model="newConfigForm.rule_prompt_template"
+                                                        :label="tt('Rule Prompt Template')"
+                                                        :name="llmConfigFieldNames.rulePrompt"
+                                                        autocomplete="off" density="comfortable" variant="outlined"
+                                                        rows="3" auto-grow />
+                                        </v-col>
+                                    </template>
+                                </v-row>
+                            </v-expansion-panel-text>
+                        </v-expansion-panel>
+                    </v-expansion-panels>
+                </v-card-text>
+                <v-card-text class="overflow-y-visible">
+                    <div class="llm-config-dialog-actions w-100 d-flex justify-center mt-2 mt-sm-4 mt-md-6 ga-4">
+                        <v-btn variant="tonal" type="button" :disabled="addConfigSaving"
+                               @click="closeAddConfigDialog">{{ tt('Cancel') }}</v-btn>
+                        <v-btn color="primary" :loading="addConfigSaving"
+                               type="submit">{{ llmConfigSaveLabel }}</v-btn>
+                    </div>
+                </v-card-text>
+            </form>
+        </v-card>
+    </v-dialog>
+
+    <snack-bar ref="snackbar" />

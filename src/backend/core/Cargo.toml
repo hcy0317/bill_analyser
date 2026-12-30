@@ -1,0 +1,130 @@
+[package]
+name = "bill-analyser-core"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+description = "Internal Rust runtime shell foundations for Bill Analyser."
+publish = false
+
+[lib]
+name = "bill_analyser_core"
+path = "lib.rs"
+
+[dependencies]
+chrono.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+unicode-normalization.workspace = true
+url.workspace = true
+
+[[bin]]
+name = "bill_runtime_manifest"
+path = "bin/bill_runtime_manifest.rs"
+
+[[test]]
+name = "ai_ocr_llm_contracts"
+path = "../../../tests/backend/core/ai_ocr_llm_contracts.rs"
+
+[[test]]
+name = "auth_security_contracts"
+path = "../../../tests/backend/core/auth_security_contracts.rs"
+
+[[test]]
+name = "budget_contracts"
+path = "../../../tests/backend/core/budget_contracts.rs"
+
+[[test]]
+name = "import_learning_contracts"
+path = "../../../tests/backend/core/import_learning_contracts.rs"
+
+[[test]]
+name = "import_config_contracts"
+path = "../../../tests/backend/core/import_config_contracts.rs"
+
+[[test]]
+name = "import_pipeline_contracts"
+path = "../../../tests/backend/core/import_pipeline_contracts.rs"
+
+[[test]]
+name = "ledger_contracts"
+path = "../../../tests/backend/core/ledger_contracts.rs"
+
+[[test]]
+name = "investment_contracts"
+path = "../../../tests/backend/core/investment_contracts.rs"
+
+[[test]]
+name = "schedule_contracts"
+path = "../../../tests/backend/core/schedule_contracts.rs"
+
+[[test]]
+name = "matching_contracts"
+path = "../../../tests/backend/core/matching_contracts.rs"
+
+[[test]]
+name = "runtime_governance_contracts"
+path = "../../../tests/backend/core/runtime_governance_contracts.rs"
+
+[[test]]
+name = "rule_center_contracts"
+path = "../../../tests/backend/core/rule_center_contracts.rs"
+
+[[test]]
+name = "ops_contracts"
+path = "../../../tests/backend/core/ops_contracts.rs"
+
+[[test]]
+name = "outbound_http_url_contracts"
+path = "../../../tests/backend/core/outbound_http_url_contracts.rs"
+
+[[test]]
+name = "provider_auth_contracts"
+path = "../../../tests/backend/core/provider_auth_contracts.rs"
+
+[[test]]
+name = "response_contract"
+path = "../../../tests/backend/core/response_contract.rs"
+
+[[test]]
+name = "runtime_contract"
+path = "../../../tests/backend/core/runtime_contract.rs"
+
+[[test]]
+name = "shared_primitives"
+path = "../../../tests/backend/core/shared_primitives.rs"
+
+[[test]]
+name = "smart_dedup_contracts"
+path = "../../../tests/backend/core/smart_dedup_contracts.rs"
+
+[[test]]
+name = "statistics_contracts"
+path = "../../../tests/backend/core/statistics_contracts.rs"
+
+[[test]]
+name = "transaction_adapter_contracts"
+path = "../../../tests/backend/core/transaction_adapter_contracts.rs"
+
+[[test]]
+name = "weaviate_derived_contracts"
+path = "../../../tests/backend/core/weaviate_derived_contracts.rs"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "transfer_allocation_contracts"
+path = "../../../tests/backend/core/transfer_allocation_contracts.rs"
+
+[[test]]
+name = "transfer_path_contracts"
+path = "../../../tests/backend/core/transfer_path_contracts.rs"
+
+[[test]]
+name = "transfer_settlement_contracts"
+path = "../../../tests/backend/core/transfer_settlement_contracts.rs"

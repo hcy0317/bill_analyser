@@ -1,0 +1,21 @@
+import { expect,jest,test } from '@jest/globals';
+import { mountWithHostRenderer,collectHostCallbacks,type HostNode } from '../../helpers/hostRenderer.ts';
+jest.mock('@/locales/helpers.ts',()=>({useI18n:()=>({tt:(s:string)=>s,formatAmountToLocalizedNumerals:(n:number)=>(n/100).toFixed(2)})}));
+import Panel from '@/components/common/BudgetPlannedBreakdown.vue';
+const words=(node:HostNode):string=>node.text+' '+node.children.map(words).join(' ');
+test('shows currencies and uncertain evidence separately with source explanation',()=>{
+    const mounted=mountWithHostRenderer(Panel,{value:{complete:false,currencies:[{currency:'CNY',remainingAmountCents:4000},{currency:'USD',remainingAmountCents:null}],sourceCount:2,sources:[{planId:1,occurrenceId:2,name:'rent',expectedDate:'2026-10-01',sourceKind:'occurrence',currency:'CNY',remainingAmountCents:4000},{planId:3,occurrenceId:null,name:'future',expectedDate:'2026-10-02',sourceKind:'rule_projection',currency:null,remainingAmountCents:null}],hasMoreSources:true},scheduleLink:'#/schedule/list'});
+    expect(words(mounted.root)).toContain('40.00 CNY');expect(words(mounted.root)).toContain('— USD');
+    expect(words(mounted.root)).toContain('Plans and statistical forecasts are shown separately, never added together.');
+    expect(words(mounted.root)).toContain('Actual spending reflects gross outflows; refunds are not netted out.');
+    expect(words(mounted.root)).toContain('Plan amounts require review');
+    for(const event of collectHostCallbacks(mounted.root)) event.callback({stopPropagation(){}});
+    mounted.app.unmount();
+    const bounded = mountWithHostRenderer(Panel,{value:{complete:false,reason:'bounded_period_required',currencies:[],sources:[],sourceCount:0,hasMoreSources:false},scheduleLink:'#/schedule/list'});
+    expect(words(bounded.root)).toContain('Plan breakdown requires a bounded period');
+    bounded.app.unmount();
+    const limited = mountWithHostRenderer(Panel,{value:{complete:false,reason:'source_limit_reached',currencies:[],sources:[],sourceCount:50,hasMoreSources:true},scheduleLink:'#/schedule/list'});
+    expect(words(limited.root)).toContain('Plan source limit reached; review scheduled plans for full breakdown');
+    limited.app.unmount();
+    mountWithHostRenderer(Panel,{value:{complete:true,currencies:[],sources:[],sourceCount:0,hasMoreSources:false},scheduleLink:'#/schedule/list'}).app.unmount();
+});

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "tier": "full",
+  "agentsMaxLines": 80,
+  "sourceRoots": [
+    "."
+  ],
+  "excludeFromScan": [
+    ".git",
+    ".cyaness",
+    ".doc-gov",
+    ".runtime",
+    "**/node_modules",
+    "**/target",
+    "**/dist",
+    "**/coverage",
+    "**/playwright-report",
+    "**/test-results"
+  ],
+  "authorities": {
+    "README.md": "start",
+    "AGENTS.md": "workspace-rules",
+    "docs/PROJECT_OVERVIEW.md": "map",
+    "docs/GOVERNANCE.md": "ownership"
+  },
+  "driftDefaults": [
+    "README.md",
+    "AGENTS.md",
+    "docs/PROJECT_OVERVIEW.md",
+    "docs/GOVERNANCE.md"
+  ],
+  "extraRestricted": [
+    "backup/",
+    "data/",
+    "bills/",
+    ".env",
+    ".env.example",
+    "src/web/src/lib/userstate/credentials.ts"
+  ]
+}

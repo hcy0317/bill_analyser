@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bill Analyser 解析器缺陷维护"
+  short_description: "维护已登记解析器：合成复现、相邻误识别防护、标准账单与导入链回归。"
+  default_prompt: "使用 $parser-maintenance 定位已登记解析器的复现条件，给出最小修复和正反向测试结果。"

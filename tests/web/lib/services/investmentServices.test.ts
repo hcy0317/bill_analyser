@@ -1,0 +1,31 @@
+jest.mock('axios', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
+const axios = require('axios').default;
+import services from '@/lib/services/investment.ts';
+
+test('all investment service commands preserve REST paths, minor units and CAS versions', () => {
+    services.listInvestmentScopes();
+    expect(axios.get).toHaveBeenLastCalledWith('statistics/investment-scopes');
+    const draft = { name: '投资', accountIds: [2], currency: 'CNY', startTime: 100 };
+    services.createInvestmentScope(draft);
+    expect(axios.post).toHaveBeenLastCalledWith('statistics/investment-scopes', draft);
+    services.getInvestmentReport(3, 100, 200);
+    expect(axios.get).toHaveBeenLastCalledWith('statistics/investment-scopes/3/report', { params: { startTime: 100, endTime: 200 } });
+    const snapshot = { asOfTime: 200, totalAssetsMinorUnits: 12345, expectedVersion: 1 };
+    services.putInvestmentSnapshot(3, snapshot);
+    expect(axios.put).toHaveBeenLastCalledWith('statistics/investment-scopes/3/snapshots', snapshot);
+    services.deleteInvestmentSnapshot(3, 200, 2);
+    expect(axios.delete).toHaveBeenLastCalledWith('statistics/investment-scopes/3/snapshots/200', { params: { expectedVersion: 2 } });
+    services.setInvestmentFee(3, 4, false, 5);
+    expect(axios.put).toHaveBeenLastCalledWith('statistics/investment-scopes/3/fees/4', { alreadyIncluded: false, expectedVersion: 5 });
+    services.removeInvestmentFee(3, 4, 6);
+    expect(axios.delete).toHaveBeenLastCalledWith('statistics/investment-scopes/3/fees/4', { params: { expectedVersion: 6 } });
+    const close = { expectedVersion: 7, endTime: 200, basisToken: 'version', confirmCompleteCashFlows: true, confirmZeroOpeningAssets: true, confirmNoRemainingAssets: true };
+    services.closeInvestmentScope(3, close);
+    expect(axios.post).toHaveBeenLastCalledWith('statistics/investment-scopes/3/close', close);
+    services.reopenInvestmentScope(3, 8);
+    expect(axios.post).toHaveBeenLastCalledWith('statistics/investment-scopes/3/reopen', { expectedVersion: 8 });
+    services.deleteInvestmentScope(3, 9);
+    expect(axios.delete).toHaveBeenLastCalledWith('statistics/investment-scopes/3', { params: { expectedVersion: 9 } });
+    services.findInvestmentFeeBills('托管');
+    expect(axios.get).toHaveBeenLastCalledWith('bills', { params: { type: 'expense', keyword: '托管', page: 1, pageSize: 20 } });
+});

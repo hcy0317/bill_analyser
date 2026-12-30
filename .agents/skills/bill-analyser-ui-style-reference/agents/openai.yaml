@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bill Analyser 界面样式参考"
+  short_description: "核对桌面与移动界面的布局、弹窗层级、金额配色和响应式表现。"
+  default_prompt: "使用 $bill-analyser-ui-style-reference 检查目标页面，按端列出样式依据、需修正的差异和验证结果。"

@@ -1,0 +1,12 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "types": ["node", "@playwright/test"],
+        "verbatimModuleSyntax": false
+    },
+    "include": [
+        "playwright.config.ts",
+        "playwright.ui.config.ts",
+        "e2e/**/*.ts"
+    ]
+}

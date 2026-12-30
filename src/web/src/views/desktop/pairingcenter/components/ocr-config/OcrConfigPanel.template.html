@@ -1,0 +1,284 @@
+    <div>
+        <div class="learning-section-header"
+             :class="{ 'learning-section-header--empty': hideSectionTitle && hasHeaderActionsTarget }">
+            <h3 v-if="!hideSectionTitle" class="learning-section-title">{{ tt('OCR Config') }}</h3>
+            <Teleport defer :disabled="!hasHeaderActionsTarget" :to="headerActionsTarget">
+                <div class="learning-section-actions"
+                     :class="{ 'learning-section-actions--external': hasHeaderActionsTarget }">
+                    <settings-json-import-export-button
+                        section-key="ocrConfig"
+                        filename-prefix="ocr-config"
+                        :disabled="ocrConfigLoading || ocrConfigSaving"
+                        password-required-for-export
+                        @imported="loadOCRConfig"
+                    />
+                    <v-btn class="learning-panel-refresh"
+                           variant="text"
+                           color="default"
+                           :icon="true"
+                           :loading="ocrConfigLoading"
+                           @click="loadOCRConfig">
+                        <v-icon :icon="mdiRefresh" />
+                        <v-tooltip activator="parent">{{ tt('Refresh') }}</v-tooltip>
+                    </v-btn>
+                </div>
+            </Teleport>
+        </div>
+
+        <div class="ocr-config-workspace">
+            <div class="ocr-current-summary" :class="{ 'ocr-current-summary--active': ocrConfig.configured }">
+                <v-icon :icon="savedOCRSetupOption.icon"
+                        size="20"
+                        class="ocr-current-summary__icon flex-shrink-0"
+                        :color="ocrConfig.configured ? 'primary' : undefined" />
+                <div class="ocr-current-summary__content">
+                    <div class="ocr-current-summary__headline">
+                        <span class="ocr-current-summary__label">{{ tt('Current mode') }}</span>
+                        <span class="ocr-current-summary__title">{{ savedOCRSetupOption.title }}</span>
+                        <span class="ocr-current-summary__desc">{{ savedOCRSetupOption.description }}</span>
+                    </div>
+                    <div v-if="ocrConfig.provider === serverLocalModel.provider && serverQuickSetupAvailable"
+                         class="ocr-current-summary__meta">
+                        {{ serverLocalModel.display_name }} · {{ serverLocalModel.model }} · {{ tt('Ready') }}
+                    </div>
+                </div>
+                <div class="ocr-current-summary__badges">
+                    <v-chip v-if="ocrHasUnsavedChanges" size="small" color="warning" variant="outlined">
+                        {{ tt('Unsaved changes') }}
+                    </v-chip>
+                    <v-chip size="small" :color="ocrConfig.configured ? 'success' : 'default'" variant="outlined">
+                        {{ ocrConfig.configured ? tt('Enabled') : tt('Off') }}
+                    </v-chip>
+                </div>
+            </div>
+
+            <section class="ocr-config-section">
+                <div class="ocr-config-section__heading">
+                    <h4 class="ocr-config-section__title">
+                        {{ tt('Where should receipt images be recognized?') }}
+                    </h4>
+                    <p class="ocr-config-section__subtitle">
+                        {{ tt('Choose one mode. Bill Analyser will show only the fields that mode needs.') }}
+                    </p>
+                </div>
+
+                <v-item-group v-model="ocrConfigForm.provider"
+                              mandatory
+                              class="ocr-mode-list"
+                              :disabled="ocrConfigLoading || ocrConfigSaving"
+                              @update:model-value="selectOCRSetup">
+                    <v-item v-for="option in ocrPrimarySetupOptions"
+                            :key="option.value"
+                            :value="option.value"
+                            v-slot="{ isSelected, toggle }">
+                        <v-card tag="button"
+                                type="button"
+                                variant="outlined"
+                                class="ocr-mode-option"
+                                :class="{ 'ocr-mode-option--selected': isSelected }"
+                                :aria-pressed="isSelected"
+                                :disabled="ocrConfigLoading || ocrConfigSaving"
+                                @click="toggle">
+                            <div class="ocr-mode-option__content">
+                                <div class="ocr-mode-option__top">
+                                    <v-icon :icon="option.icon"
+                                            size="18"
+                                            class="ocr-mode-option__icon flex-shrink-0"
+                                            :color="isSelected ? 'primary' : undefined" />
+                                    <div class="ocr-mode-option__heading">
+                                        <span class="ocr-mode-option__title">{{ option.title }}</span>
+                                        <v-chip size="x-small"
+                                                color="default"
+                                                variant="outlined">
+                                            {{ tt(option.kindLabel) }}
+                                        </v-chip>
+                                    </div>
+                                    <v-icon class="ocr-mode-option__state"
+                                            size="20"
+                                            :color="isSelected ? 'primary' : 'default'"
+                                            :icon="isSelected ? mdiRadioboxMarked : mdiRadioboxBlank" />
+                                </div>
+                                <div class="ocr-mode-option__copy">
+                                    <div class="ocr-mode-option__description">{{ option.description }}</div>
+                                    <div v-if="option.value === serverLocalModel.provider && serverQuickSetupAvailable"
+                                         class="ocr-mode-option__meta">
+                                        {{ serverLocalModel.display_name }} · {{ serverLocalModel.model }} · {{ tt('Ready') }}
+                                    </div>
+                                </div>
+                            </div>
+                        </v-card>
+                    </v-item>
+                </v-item-group>
+            </section>
+
+                <v-expand-transition>
+                    <div v-if="usesRemoteHttp" class="ocr-mode-details mt-4">
+                        <p class="text-body-2 mb-4">{{ tt('Remote HTTP OCR Hint') }}</p>
+                        <v-text-field v-model="ocrConfigForm.base_url" :label="tt('OCR Endpoint URL')" placeholder="https://ocr.example/recognize" variant="outlined" density="comfortable" :disabled="ocrConfigLoading || ocrConfigSaving" />
+                        <v-text-field v-model="ocrConfigForm.api_key" :label="tt('Access Token (Optional)')" type="password" autocomplete="new-password" variant="outlined" density="comfortable" :hint="tt('Remote HTTP OCR Token Hint')" persistent-hint :disabled="ocrConfigLoading || ocrConfigSaving" />
+                    </div>
+                </v-expand-transition>
+                <v-expand-transition>
+                    <div v-if="usesRemoteVision" class="ocr-mode-details mt-4">
+                        <p class="text-body-2 mb-4">
+                            {{ tt('Receipt images will be sent to this cloud service and may incur provider charges.') }}
+                        </p>
+                        <v-row>
+                            <v-col cols="12" v-if="ocrConfigForm.credential_mode === 'api_key'">
+                                <v-text-field v-model="ocrConfigForm.api_key" :label="tt('API Key')" type="password"
+                                              autocomplete="new-password" variant="outlined" density="comfortable"
+                                              :hint="ocrConfig.configured ? tt('Leave blank to keep the saved credential.') : tt('Use the key from your cloud vision service account.')"
+                                              persistent-hint :disabled="ocrConfigLoading || ocrConfigSaving" />
+                            </v-col>
+                            <v-col cols="12" md="6">
+                                <v-text-field v-model="ocrConfigForm.model" :label="tt('Vision model')"
+                                              placeholder="gpt-4o-mini" variant="outlined" density="comfortable"
+                                              :hint="tt('Keep the suggested model unless your service uses another model ID.')"
+                                              persistent-hint :disabled="ocrConfigLoading || ocrConfigSaving" />
+                            </v-col>
+                            <v-col cols="12" md="6">
+                                <v-text-field v-model="ocrConfigForm.base_url" :label="tt('Service address')"
+                                              placeholder="https://api.openai.com/v1" variant="outlined" density="comfortable"
+                                              :hint="tt('OpenAI-compatible API root, usually ending in /v1.')"
+                                              persistent-hint :disabled="ocrConfigLoading || ocrConfigSaving" />
+                            </v-col>
+                        </v-row>
+                    </div>
+                </v-expand-transition>
+
+                <v-expansion-panels v-if="ocrCompatibilitySetupOptions.length > 0"
+                                    variant="accordion"
+                                    class="ocr-secondary-panels mt-4">
+                    <v-expansion-panel class="ocr-compatibility-settings">
+                        <v-expansion-panel-title>
+                            <div>
+                                <div class="font-weight-medium">{{ tt('Compatibility engine') }}</div>
+                                <div class="text-caption text-medium-emphasis mt-1">
+                                    {{ tt('Use Tesseract only when the smart local model is not suitable.') }}
+                                </div>
+                            </div>
+                        </v-expansion-panel-title>
+                        <v-expansion-panel-text>
+                            <v-item-group v-model="ocrConfigForm.provider"
+                                          mandatory
+                                          :disabled="ocrConfigLoading || ocrConfigSaving"
+                                          @update:model-value="selectOCRSetup">
+                                <v-item v-for="option in ocrCompatibilitySetupOptions"
+                                        :key="option.value"
+                                        :value="option.value"
+                                        v-slot="{ isSelected, toggle }">
+                                    <v-card tag="button"
+                                            type="button"
+                                            variant="outlined"
+                                            class="ocr-mode-option ocr-mode-option--compact"
+                                            :class="{ 'ocr-mode-option--selected': isSelected }"
+                                            :aria-pressed="isSelected"
+                                            :disabled="ocrConfigLoading || ocrConfigSaving"
+                                            @click="toggle">
+                                        <div class="ocr-mode-option__content">
+                                            <div class="ocr-mode-option__icon">
+                                                <v-icon :icon="option.icon" />
+                                            </div>
+                                            <div class="ocr-mode-option__copy">
+                                                <div class="font-weight-medium">{{ option.title }}</div>
+                                                <div class="ocr-mode-option__description">{{ option.description }}</div>
+                                            </div>
+                                            <v-icon class="ocr-mode-option__state"
+                                                    :color="isSelected ? 'primary' : 'default'"
+                                                    :icon="isSelected ? mdiRadioboxMarked : mdiRadioboxBlank" />
+                                        </div>
+                                    </v-card>
+                                </v-item>
+                            </v-item-group>
+                            <v-row v-if="supportsLanguage" class="mt-2">
+                                <v-col cols="12" md="6">
+                                    <v-select v-model="ocrConfigForm.lang" :label="tt('Recognition language')"
+                                              :items="ocrLanguageOptions" item-title="title" item-value="value"
+                                              :hint="tt('Chinese and English works for most receipts and screenshots.')"
+                                              persistent-hint variant="outlined" density="comfortable"
+                                              :disabled="ocrConfigLoading || ocrConfigSaving" />
+                                </v-col>
+                            </v-row>
+                        </v-expansion-panel-text>
+                    </v-expansion-panel>
+                </v-expansion-panels>
+
+                <v-expansion-panels v-if="ocrConfigForm.provider !== 'disabled'"
+                                    variant="accordion"
+                                    class="ocr-secondary-panels mt-3">
+                    <v-expansion-panel>
+                        <v-expansion-panel-title>{{ tt('Expert settings') }}</v-expansion-panel-title>
+                        <v-expansion-panel-text>
+                            <v-switch v-model="ocrConfigForm.advancedMode" :label="tt('Enable expert overrides')"
+                                      color="primary" density="compact" hide-details class="mb-3" />
+                            <v-row v-if="ocrConfigForm.advancedMode">
+                                <v-col cols="12">
+                                    <v-textarea v-model="ocrConfigForm.parameters" :label="tt('Parameters JSON')"
+                                                :hint="tt('Only use values documented by your OCR provider.')"
+                                                persistent-hint variant="outlined" density="comfortable" rows="3" auto-grow />
+                                </v-col>
+                                <template v-if="usesRemoteVision">
+                                    <v-col cols="12" md="5">
+                                        <v-select v-model="ocrConfigForm.credential_mode" :label="tt('Credential Mode')"
+                                                  :items="credentialModeOptions" item-title="title" item-value="value"
+                                                  variant="outlined" density="comfortable" />
+                                    </v-col>
+                                    <v-col cols="12" v-if="ocrConfigForm.credential_mode !== 'api_key'">
+                                        <v-textarea v-model="ocrConfigForm.credential_json" :label="tt('Credential JSON')"
+                                                    :hint="tt('Paste one complete credential JSON document. Refresh fields are detected automatically.')"
+                                                    persistent-hint variant="outlined" density="comfortable" rows="5" auto-grow />
+                                    </v-col>
+                                    <template v-if="ocrConfigForm.credential_mode !== 'api_key'">
+                                        <v-col cols="12">
+                                            <v-text-field v-model="ocrConfigForm.token_endpoint" :label="tt('Token Endpoint')"
+                                                          variant="outlined" density="comfortable" />
+                                        </v-col>
+                                        <v-col cols="12" md="4">
+                                            <v-textarea v-model="ocrConfigForm.refresh_headers" :label="tt('Refresh Headers')"
+                                                        variant="outlined" density="comfortable" rows="2" auto-grow />
+                                        </v-col>
+                                        <v-col cols="12" md="4">
+                                            <v-textarea v-model="ocrConfigForm.refresh_body" :label="tt('Refresh Body')"
+                                                        variant="outlined" density="comfortable" rows="2" auto-grow />
+                                        </v-col>
+                                        <v-col cols="12" md="4">
+                                            <v-textarea v-model="ocrConfigForm.refresh_params" :label="tt('Refresh Params')"
+                                                        variant="outlined" density="comfortable" rows="2" auto-grow />
+                                        </v-col>
+                                    </template>
+                                </template>
+                            </v-row>
+                        </v-expansion-panel-text>
+                    </v-expansion-panel>
+                </v-expansion-panels>
+
+                <v-expansion-panels variant="accordion" class="ocr-secondary-panels mt-3">
+                    <v-expansion-panel>
+                        <v-expansion-panel-title>{{ tt('How to use receipt recognition') }}</v-expansion-panel-title>
+                        <v-expansion-panel-text>
+                            <ol class="ocr-usage-steps text-body-2">
+                                <li>{{ tt('Save and enable one OCR mode here.') }}</li>
+                                <li>{{ tt('Open Transactions, choose Add, then choose Recognize receipt image and select a picture.') }}</li>
+                                <li>{{ tt('Review the recognized amount, time, category, and account before saving the transaction.') }}</li>
+                            </ol>
+                            <v-btn href="#/transaction/list" variant="outlined" color="default" class="mt-3">
+                                {{ tt('Go to Transactions') }}
+                            </v-btn>
+                        </v-expansion-panel-text>
+                    </v-expansion-panel>
+                </v-expansion-panels>
+
+            <v-expand-transition>
+                <div v-if="ocrHasUnsavedChanges" class="ocr-save-actions">
+                    <span class="text-body-2 text-medium-emphasis">{{ tt('Unsaved changes') }}</span>
+                    <v-spacer />
+                    <v-btn class="learning-panel-action" color="primary" variant="flat"
+                           :loading="ocrConfigSaving" :disabled="ocrConfigLoading" @click="saveOCRConfig">
+                        {{ ocrSaveActionLabel }}
+                    </v-btn>
+                </div>
+            </v-expand-transition>
+        </div>
+
+        <snack-bar ref="snackbar" />
+    </div>

@@ -1,0 +1,319 @@
+.learning-center-panel {
+    background: transparent;
+    > .v-card-text {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        padding: 0;
+    }
+}
+
+.learning-section-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 36px;
+    margin-bottom: 12px;
+}
+
+.learning-section-header--empty {
+    min-height: 0;
+    margin-bottom: 0;
+}
+
+.learning-section-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.learning-section-actions {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+.learning-section-actions--external {
+    flex: 0 1 auto;
+    min-width: 0;
+    width: auto;
+    justify-content: flex-end;
+}
+
+.learning-panel-action {
+    height: 36px;
+    min-height: 36px;
+    min-width: 0;
+    padding-inline: 14px;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.learning-panel-refresh {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+}
+
+.learning-panel-refresh :deep(.v-icon) {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+}
+
+// ── Borderless inline filter strip (zero frame box) ──
+.learning-inline-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 0 0 12px;
+}
+
+.learning-inline-filter__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.learning-status-select {
+    flex: 0 1 180px;
+    min-width: 140px;
+    max-width: 200px;
+}
+
+.learning-status-select :deep(.v-field) {
+    min-height: 36px;
+    height: 36px;
+}
+
+.learning-status-select :deep(.v-field__input) {
+    min-height: 36px;
+    padding-top: 0;
+    padding-bottom: 0;
+    text-align: start;
+}
+
+.learning-rules-table :deep(th) {
+    padding-block: 10px;
+}
+
+.learning-rules-table :deep(td) {
+    text-align: start;
+}
+
+.learning-rules-feature-cell {
+    margin-inline: 0;
+}
+
+.learning-rules-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px;
+    flex-wrap: nowrap;
+}
+
+.learning-rules-table :deep(.v-switch) {
+    display: inline-flex;
+    justify-content: center;
+}
+
+.learning-header-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    width: 100%;
+    padding-inline: 4px;
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.learning-header-menu {
+    max-width: min(360px, 90vw);
+}
+
+.llm-config-autofill-decoy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    border: 0;
+}
+
+.llm-config-dialog-content {
+    max-height: min(70vh, 720px);
+    overflow-y: auto;
+}
+
+.llm-config-dialog-actions {
+    align-items: center;
+}
+
+// ── Native 2-Column LLM Connection Cards (6px outlined Vuetify cards) ──
+.llm-config-saved-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    min-width: 0;
+}
+
+.llm-config-saved-grid__item {
+    display: flex;
+    min-width: 0;
+}
+
+@media (max-width: 899px) {
+    .llm-config-saved-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.llm-config-saved-card {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    border-radius: 6px;
+    border-color: rgba(var(--v-border-color), var(--v-border-opacity));
+    background: rgb(var(--v-theme-surface));
+    transition: border-color 150ms ease;
+}
+
+.llm-config-saved-card:hover {
+    border-color: rgba(var(--v-theme-primary), 0.45);
+}
+
+.llm-config-saved-card--active {
+    border-color: rgb(var(--v-theme-primary));
+}
+
+.llm-config-saved-card__body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px 20px 16px;
+}
+
+.llm-config-saved-card__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.llm-config-saved-card__identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.llm-config-saved-card__title {
+    min-width: 0;
+    flex: 1 1 auto;
+    line-height: 1.35;
+}
+
+.llm-config-saved-card__meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    margin: 0;
+}
+
+.llm-config-saved-card__meta-item {
+    min-width: 0;
+
+    dt {
+        font-size: 0.72rem;
+        font-weight: 500;
+        color: rgba(var(--v-theme-on-surface), 0.54);
+        line-height: 1.3;
+    }
+
+    dd {
+        margin: 2px 0 0;
+        font-size: 0.85rem;
+        color: rgb(var(--v-theme-on-surface));
+        line-height: 1.4;
+    }
+}
+
+.llm-config-saved-card__meta-item--full {
+    grid-column: 1 / -1;
+}
+
+.llm-config-saved-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+}
+
+.llm-config-step {
+    display: grid;
+    gap: 16px;
+}
+
+.llm-config-step__heading {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.llm-config-step__heading :deep(.v-chip) {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+// ── Native Materio Table Header Alignment ──
+.v-table :deep(td) {
+    padding-block: 11px;
+    vertical-align: middle;
+}
+
+.v-table :deep(thead th) {
+    border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+    white-space: nowrap;
+    text-align: start;
+    vertical-align: middle;
+    text-transform: none;
+}
+
+.learning-table-state-row:hover {
+    background: transparent !important;
+}
+
+.learning-table-state-cell {
+    padding: 0 !important;
+    border-bottom: 0 !important;
+    background: transparent !important;
+}
+
+@media (max-width: 959px) {
+    .learning-status-select { flex: 1 1 180px; max-width: none; }
+}
+
+@media (max-width: 599px) {
+    .llm-config-saved-card__meta {
+        grid-template-columns: 1fr;
+    }
+}

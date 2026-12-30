@@ -1,0 +1,12 @@
+import {jest,test,expect} from '@jest/globals';
+const mockGet=jest.fn(),mockPost=jest.fn();
+jest.mock('axios',()=>({__esModule:true,default:{get:(...args:unknown[])=>mockGet(...args),post:(...args:unknown[])=>mockPost(...args)}}));
+import api from '../../../../src/web/src/lib/services/serverCredentials';
+test('server credential routes carry only explicit proof and fixed contracts',()=>{
+ api.methods();api.list();expect(mockGet.mock.calls).toEqual([['auth/methods'],['profile/credentials']]);
+ api.stepUp('password','code');api.registerStart('Hello','step');api.registerFinish('request',{id:'key'});api.remove('key','step');api.loginStart('alice');api.loginFinish('request',{id:'key'});api.tailscaleLogin();api.bind('step');api.unbind('step');api.tailscaleOidcLoginStart('desktop');api.tailscaleOidcLoginStart('desktop','req-1');api.tailscaleOidcLoginStart('mobile');api.tailscaleOidcLoginComplete('ticket-1');api.tailscaleOidcLinkInspect('link-1');api.tailscaleOidcLinkConfirm('link-1','secret-pass');api.tailscaleOidcLinkCancel('link-1');api.tailscaleOidcBindStart('step','mobile');api.tailscaleOidcUnbind('step');
+ const oidcAuthConfig={withCredentials:true,ignoreError:true,noAuth:true};
+ expect(mockPost.mock.calls).toEqual([
+ ['security/step-up/verify',{password:'password',passcode:'code'}],['profile/passkeys/start',{name:'Hello',stepUpToken:'step'}],['profile/passkeys/finish',{requestId:'request',credential:{id:'key'}}],['profile/passkeys/remove',{id:'key',stepUpToken:'step'}],['auth/passkeys/start',{loginName:'alice'}],['auth/passkeys/finish',{requestId:'request',credential:{id:'key'}}],['auth/tailscale/login',{}],['profile/tailscale/bind',{stepUpToken:'step'}],['profile/tailscale/unbind',{stepUpToken:'step'}],['auth/tailscale/oidc/start',{platform:'desktop'},oidcAuthConfig],['auth/tailscale/oidc/start',{platform:'desktop',desktopRequest:'req-1'},oidcAuthConfig],['auth/tailscale/oidc/start',{platform:'mobile'},oidcAuthConfig],['auth/tailscale/oidc/complete',{ticket:'ticket-1'},oidcAuthConfig],['auth/tailscale/oidc/link',{ticket:'link-1',action:'inspect'},oidcAuthConfig],['auth/tailscale/oidc/link',{ticket:'link-1',action:'confirm',password:'secret-pass'},oidcAuthConfig],['auth/tailscale/oidc/link',{ticket:'link-1',action:'cancel'},oidcAuthConfig],['profile/tailscale/oidc/start',{stepUpToken:'step',platform:'mobile'}],['profile/tailscale/oidc/unbind',{stepUpToken:'step'}]
+ ]);
+});

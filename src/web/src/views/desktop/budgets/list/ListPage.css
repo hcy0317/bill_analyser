@@ -1,0 +1,202 @@
+.budget-workspace-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.budget-workspace-content {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: var(--finance-workspace-min-height, clamp(560px, calc(100dvh - 120px), 920px));
+}
+
+.budget-keyword-filter {
+    min-width: 180px;
+    max-width: 280px;
+    flex: 0 1 260px;
+}
+
+.budget-right-tools {
+    flex: 0 1 auto;
+    margin-left: auto;
+    min-width: 0;
+}
+
+.budget-toolbar {
+    row-gap: 8px !important;
+    column-gap: 8px !important;
+    min-width: 0;
+}
+
+.budget-toolbar-title {
+    margin-inline-end: 4px;
+    white-space: nowrap;
+}
+
+.budget-toolbar-btn {
+    white-space: nowrap;
+}
+
+.budget-view-window {
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.budget-view-window :deep(.v-window__container) {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.budget-view-item {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.budget-active-filters-bar {
+    flex: 0 0 auto;
+}
+
+.budget-forecast-title-actions {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.budget-period-toolbar {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.budget-history-date-group {
+    max-width: 100%;
+}
+
+.budget-forecast-title-button {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 100%;
+    white-space: nowrap;
+}
+
+.budget-nav-buttons {
+    width: 100%;
+}
+
+/* 支出/投资切换沿用原生 BtnHorizontalGroup 外观，仅均分抽屉宽度 */
+.budget-nav-type-toggle :deep(.v-btn) {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.tab-text-truncate .text-truncate {
+    width: 100%;
+    text-align: left;
+}
+
+.cursor-pointer {
+    cursor: pointer;
+}
+
+.list-item-selected {
+    background-color: rgba(var(--v-theme-primary), 0.1);
+}
+
+/* 折叠/展开图标动画 */
+.toggle-icon {
+    transition: transform 0.3s ease-in-out;
+}
+
+/* 筛选菜单固定宽度 */
+.budget-filter-menu {
+    width: 320px;
+    min-width: 320px;
+    max-width: 320px;
+}
+
+/* 预算管理顶部平铺汇总 + 底部 3px 贯穿进度条 */
+.budget-summary-ribbon-wrap {
+    position: relative;
+    min-width: 0;
+    border-top: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.budget-summary-ribbon--with-progress {
+    border-bottom: 0;
+}
+
+.budget-summary-progress {
+    display: block;
+}
+
+.budget-summary-progress :deep(.v-progress-linear__background) {
+    background-color: rgba(var(--v-theme-on-surface), 0.08) !important;
+    opacity: 1 !important;
+}
+
+/* 多币种往期明细表格 */
+.budget-table-scroll {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.budget-multi-currency-table thead th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: rgba(var(--v-theme-on-surface), 0.64);
+    white-space: nowrap;
+}
+
+.budget-multi-currency-table tbody td {
+    padding-block: 12px;
+    vertical-align: middle;
+}
+
+.budget-multi-currency-rate-col {
+    min-width: 180px;
+}
+
+.budget-multi-currency-rate-cell {
+    min-width: 160px;
+}
+
+.budget-multi-currency-progress :deep(.v-progress-linear__background) {
+    background-color: rgba(var(--v-theme-on-surface), 0.1) !important;
+    opacity: 1 !important;
+}
+
+/* 执行率颜色 - 橙黄色(50-80%) */
+.text-orange {
+    color: rgb(226, 182, 10) !important;
+}
+
+@media (max-width: 959px) {
+    .budget-forecast-title-actions {
+        flex-wrap: wrap;
+    }
+
+    .budget-forecast-title-button {
+        flex: 0 1 auto;
+    }
+}
+
+@media (max-width: 639px) {
+    .budget-right-tools,
+    .budget-keyword-filter {
+        flex: 1 1 100%;
+        width: 100%;
+        max-width: none;
+        margin-left: 0 !important;
+    }
+}
+
+@media (max-width: 599px) {
+    .budget-forecast-title-button {
+        flex: 1 1 auto;
+    }
+}

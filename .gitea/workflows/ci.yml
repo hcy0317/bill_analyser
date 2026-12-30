@@ -1,0 +1,242 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Gitea 从 1.26.0 起实现了 Actions `concurrency`（本实例 28.0.0 已包含）。
+# 注意：1.26 同时移除了“同 workflow+ref+event 自动取消旧 run”的旧行为，
+# 因此不写这段时连续 push 会真的把多个 run 叠在一起并跑。
+# 组按仓库 + group 匹配，所以 group 必须带 ref，避免 main 与 PR 互相取消。
+# cancel-in-progress 会真正取消同组在跑的 job（释放 runner），只保留最新一次提交的 run。
+concurrency:
+  group: ${{ gitea.workflow }}-${{ gitea.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Shanghai
+  JWT_SECRET_KEY: ci-test-jwt-secret
+  BILL_ANALYSER_OPERATION_PASSWORD: ci-test-operation-password
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+
+# Local quality gates live in scripts/run_ci_local.ps1.
+# The supervisor builds Rust once, then tests that binary on desktop and mobile.
+jobs:
+  e2e-ci:
+    name: build-and-e2e
+    runs-on: ubuntu-latest
+    env:
+      BILL_ANALYSER_DATABASE_BACKEND: postgres
+      BILL_ANALYSER_POSTGRES_URL: postgresql://bill_analyser_e2e:bill_analyser_e2e@postgres:5432/bill_analyser_e2e
+      BILL_ANALYSER_WEAVIATE_ENABLED: 'true'
+      BILL_ANALYSER_WEAVIATE_ENDPOINT: http://weaviate:8080
+      BILL_ANALYSER_WEAVIATE_COLLECTION_PREFIX: BillAnalyserE2E${{ github.run_id }}
+      BILL_ANALYSER_HTTP_BIND: 127.0.0.1:5000
+      BILL_ANALYSER_AUTH_JWT_SECRET: bill-analyser-e2e-ci-${{ github.run_id }}
+      BILL_ANALYSER_AUTH_ENABLE_USER_REGISTRATION: 'true'
+      BILL_ANALYSER_AUTH_REQUIRE_EMAIL_VERIFICATION: 'false'
+      E2E_RUN_ID: ${{ github.run_id }}
+      E2E_EXPECTED_WEAVIATE_PREFIX: BillAnalyserE2E${{ github.run_id }}
+      E2E_STRICT_CLEANUP: 'true'
+      E2E_ALLOW_CI_SERVICE_HOSTS: 'true'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: bill_analyser_e2e
+          POSTGRES_USER: bill_analyser_e2e
+          POSTGRES_PASSWORD: bill_analyser_e2e
+        options: >-
+          --health-cmd "pg_isready -U bill_analyser_e2e -d bill_analyser_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      weaviate:
+        image: cr.weaviate.io/semitechnologies/weaviate:1.37.4
+        env:
+          AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: 'true'
+          DEFAULT_VECTORIZER_MODULE: none
+          PERSISTENCE_DATA_PATH: /var/lib/weaviate
+          QUERY_DEFAULTS_LIMIT: '25'
+          CLUSTER_HOSTNAME: e2e-node
+    steps:
+      - name: Checkout
+        uses: https://github.com/actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js 22
+        uses: https://github.com/actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Restore Rust toolchain cache
+        id: rust-toolchain-cache
+        uses: https://github.com/actions/cache/restore@v4
+        with:
+          path: |
+            ~/.rustup/toolchains
+            ~/.rustup/update-hashes
+            ~/.rustup/settings.toml
+            ~/.cargo/bin/rustup
+            ~/.cargo/bin/cargo
+            ~/.cargo/bin/rustc
+            ~/.cargo/bin/rustdoc
+          key: ${{ runner.os }}-rust-toolchain-slim-v4-1.98.0-minimal
+          restore-keys: ${{ runner.os }}-rust-toolchain-slim-v4-1.98.0-minimal
+
+      - name: Setup Rust 1.98.0
+        run: bash scripts/setup-ci-rust.sh 1.98.0
+
+      - name: Restore Cargo cache
+        id: cargo-cache
+        uses: https://github.com/actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-slim-v3-rust-1.98.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-slim-v3-rust-1.98.0-
+
+      - name: Restore npm cache
+        id: npm-cache
+        uses: https://github.com/actions/cache/restore@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-slim-v1-${{ hashFiles('src/web/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-npm-slim-v1-
+
+      - name: Install locked dependencies
+        run: npm ci --prefix src/web --prefer-offline --no-audit --no-fund
+
+      - name: Check desktop import transport ownership
+        run: npm --prefix src/web run lint:import-transport
+
+      - name: Check web service boundaries
+        run: npm --prefix src/web run lint:web-service-boundaries
+
+      - name: Build frontend
+        run: npm --prefix src/web run build
+
+      - name: Install Playwright Chromium
+        run: npm --prefix src/web run e2e:install -- --with-deps --only-shell
+
+      - name: Run deterministic E2E supervisor
+        run: npm --prefix src/web run e2e:ci:smoke
+
+      - name: Trim backend caches before cache save
+        id: backend-cache-trim
+        if: always()
+        run: |
+          rm -rf target ~/.cargo/registry/src ~/.cargo/git/checkouts
+          cargo_mb=0
+          for cache_path in ~/.cargo/registry/index ~/.cargo/registry/cache ~/.cargo/git/db; do
+            if [ -e "$cache_path" ]; then
+              cargo_mb=$((cargo_mb + $(du -sm "$cache_path" | cut -f1)))
+            fi
+          done
+          rust_mb=0
+          for cache_path in ~/.rustup/toolchains ~/.rustup/update-hashes ~/.rustup/settings.toml ~/.cargo/bin/rustup ~/.cargo/bin/cargo ~/.cargo/bin/rustc ~/.cargo/bin/rustdoc; do
+            if [ -e "$cache_path" ]; then
+              rust_mb=$((rust_mb + $(du -sm "$cache_path" | cut -f1)))
+            fi
+          done
+          echo "Cargo cache: ${cargo_mb} MB / 450 MB; Rust toolchain: ${rust_mb} MB / 1450 MB"
+          if [ "$cargo_mb" -le 450 ]; then echo 'cargo_cache_save=true' >> "$GITHUB_OUTPUT"; fi
+          if [ "$rust_mb" -le 1450 ]; then echo 'rust_toolchain_cache_save=true' >> "$GITHUB_OUTPUT"; fi
+
+      - name: Trim frontend caches before cache save
+        id: frontend-cache-trim
+        if: always()
+        run: |
+          rm -rf src/web/node_modules src/web/dist src/web/coverage
+          npm_cache_dir="$(npm config get cache)"
+          npm_mb=0
+          if [ -e "$npm_cache_dir" ]; then npm_mb="$(du -sm "$npm_cache_dir" | cut -f1)"; fi
+          echo "npm cache: ${npm_mb} MB / 300 MB"
+          if [ "$npm_mb" -le 300 ]; then echo 'npm_cache_save=true' >> "$GITHUB_OUTPUT"; fi
+
+      - name: Save Rust toolchain cache
+        if: steps.backend-cache-trim.outputs.rust_toolchain_cache_save == 'true' && steps.rust-toolchain-cache.outputs.cache-primary-key != '' && steps.rust-toolchain-cache.outputs.cache-matched-key != steps.rust-toolchain-cache.outputs.cache-primary-key
+        uses: https://github.com/actions/cache/save@v4
+        with:
+          path: |
+            ~/.rustup/toolchains
+            ~/.rustup/update-hashes
+            ~/.rustup/settings.toml
+            ~/.cargo/bin/rustup
+            ~/.cargo/bin/cargo
+            ~/.cargo/bin/rustc
+            ~/.cargo/bin/rustdoc
+          key: ${{ runner.os }}-rust-toolchain-slim-v4-1.98.0-minimal
+
+      - name: Save Cargo cache
+        if: steps.backend-cache-trim.outputs.cargo_cache_save == 'true' && steps.cargo-cache.outputs.cache-primary-key != '' && steps.cargo-cache.outputs.cache-matched-key != steps.cargo-cache.outputs.cache-primary-key
+        uses: https://github.com/actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-slim-v3-rust-1.98.0-${{ hashFiles('Cargo.lock') }}
+
+      - name: Save npm cache
+        if: steps.frontend-cache-trim.outputs.npm_cache_save == 'true' && steps.npm-cache.outputs.cache-primary-key != '' && steps.npm-cache.outputs.cache-matched-key != steps.npm-cache.outputs.cache-primary-key
+        uses: https://github.com/actions/cache/save@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-slim-v1-${{ hashFiles('src/web/package-lock.json') }}
+
+  image-ci:
+    name: build-and-smoke-images
+    runs-on: ubuntu-latest
+    # 独立 job：镜像构建不需要 Node/Rust 工具链，也不读写 npm/Cargo/rustup 缓存，
+    # 因此与 e2e-ci 并行运行、失败独立可见，并且不会拉长 E2E 的关键路径。
+    steps:
+      - name: Checkout
+        uses: https://github.com/actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Docker Buildx
+        uses: https://github.com/docker/setup-buildx-action@v3
+
+      - name: Build backend runtime image
+        uses: https://github.com/docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: backend-runtime
+          tags: bill-analyser-backend:ci
+          load: true
+          # Dockerfile 的 ARG 默认是 1（保护 7GB 本地机），runner 有 16 个 CPU，
+          # 不显式传就会被压成单线程 release 编译（实测后端镜像步骤 1663s → 见 PR 证据）。
+          build-args: CARGO_BUILD_JOBS=8
+          cache-from: type=gha,scope=backend-image
+          cache-to: type=gha,mode=max,scope=backend-image
+
+      - name: Build frontend runtime image
+        uses: https://github.com/docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: frontend-runtime
+          tags: bill-analyser-frontend:ci
+          load: true
+          cache-from: type=gha,scope=frontend-image
+          cache-to: type=gha,mode=max,scope=frontend-image
+
+      - name: Smoke test built images
+        run: |
+          docker run --rm --add-host backend:127.0.0.1 --entrypoint nginx bill-analyser-frontend:ci -t
+          docker run --rm --entrypoint /bin/sh bill-analyser-frontend:ci -c 'test -s /usr/share/nginx/html/index.html'
+          docker run --rm --entrypoint /opt/bill-analyser-ocr/bin/python bill-analyser-backend:ci /opt/bill-analyser-ocr/rapidocr_adapter.py --check
+          docker run --rm --entrypoint /bin/sh bill-analyser-backend:ci -c 'test -x /usr/local/bin/bill_http_server -a -x /usr/local/bin/bill_cluster_control'

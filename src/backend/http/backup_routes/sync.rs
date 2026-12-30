@@ -1,0 +1,218 @@
+// 中文导读：HTTP 运行态层，负责 Axum 路由、认证上下文、请求 DTO 解析和前端当前响应投影。
+// 维护重点：handler 只编排请求到 core/db 的调用，复杂 SQL、事务和跨表规则应下沉到 repository 或业务合同层。
+// 不变式：所有 /api/... 路由保持 Rust-only 主链、user-scope 校验和既有 success/data 或 success/result envelope。
+
+use super::*;
+
+#[tracing::instrument(level = "debug", skip_all)]
+/// 中文说明：准备云同步上传响应，选择待同步备份、生成 step-up token，并返回安全的云配置快照。
+pub(super) async fn prepare_sync_backup_response(
+    state: &HttpAppState,
+    headers: &HeaderMap,
+    body: Bytes,
+) -> RouteResult<PreparedCloudSync> {
+    let auth_runtime = authenticated_backup_runtime(state, headers)?;
+    let payload = match optional_json_body(&body) {
+        Ok(payload) => payload,
+        Err(message) => {
+            write_backup_sync_audit(
+                &auth_runtime.runtime,
+                auth_runtime.user_id,
+                headers,
+                json!({}),
+                0,
+                "failed",
+                Some(message.clone()),
+            )
+            .await;
+            return Err(Box::new(error_response(StatusCode::BAD_REQUEST, message)));
+        }
+    };
+    ensure_sensitive_backup_auth(&auth_runtime, state, headers, Some(&payload))?;
+    let config = backup_sync_config_payload(&payload);
+    let provisional_contract =
+        match build_sync_config_contract(&config, "backup_19700101_000000.zip") {
+            Ok(contract) => contract,
+            Err(error) => {
+                write_backup_sync_audit(
+                    &auth_runtime.runtime,
+                    auth_runtime.user_id,
+                    headers,
+                    sync_config_validation_audit_details(&config),
+                    0,
+                    "failed",
+                    Some(error.error.clone()),
+                )
+                .await;
+                return Err(Box::new(error_response(
+                    status_or_internal(error.status_code),
+                    error.message,
+                )));
+            }
+        };
+    if let Err(error) = validate_sync_upload_config(&config, &provisional_contract) {
+        write_backup_sync_audit(
+            &auth_runtime.runtime,
+            auth_runtime.user_id,
+            headers,
+            sync_config_audit_details(&provisional_contract),
+            0,
+            "failed",
+            Some(error.message.clone()),
+        )
+        .await;
+        return Err(Box::new(error_response(
+            status_or_internal(error.status_code),
+            error.message,
+        )));
+    }
+
+    let user_id = auth_runtime.user_id;
+    let (auth_runtime, file_path, backup_info) =
+        create_validated_backup(state, headers, user_id, Some(&provisional_contract)).await?;
+
+    let contract = build_sync_config_contract(&config, &backup_info.filename)
+        .expect("validated sync config and generated backup filename must remain valid");
+    validate_sync_upload_config(&config, &contract)
+        .expect("validated sync upload config must remain valid after backup creation");
+
+    upsert_backup_record_from_info(&auth_runtime.runtime, &backup_info)
+        .await
+        .map_err(|_| Box::new(db_error_response()))?;
+    write_backup_audit_event(
+        &auth_runtime.runtime,
+        user_id,
+        headers,
+        "backup_created",
+        json!({
+            "filename": backup_info.filename.clone(),
+            "path": backup_info.path.clone(),
+            "checksum": backup_info.checksum.clone(),
+            "sync_provider": contract.provider.clone(),
+            "sync_object_key": contract.object_key.clone(),
+        }),
+        1,
+        "success",
+        None,
+    )
+    .await;
+
+    Ok(PreparedCloudSync {
+        config,
+        contract,
+        file_path,
+        backup_info,
+        user_id,
+    })
+}
+
+#[tracing::instrument(level = "debug", skip_all)]
+/// 中文说明：完成云同步上传回调，校验 step-up token 后更新备份同步状态和审计记录。
+pub(super) async fn finish_sync_backup_response(
+    state: &HttpAppState,
+    headers: &HeaderMap,
+    prepared: PreparedCloudSync,
+    upload_result: Result<CloudBackupUploadResult, CloudBackupUploadError>,
+) -> RouteResult<Response> {
+    let auth_runtime = authenticated_backup_runtime(state, headers)?;
+    let filename = prepared.backup_info.filename.clone();
+    match upload_result {
+        Ok(result) => {
+            let safe_config = audit_safe_sync_config(&prepared.contract.safe_config);
+            update_postgres_backup_record_by_filename(
+                auth_runtime.runtime.pool(),
+                &filename,
+                None,
+                json!({
+                    "sync_provider": result.provider.clone(),
+                    "sync_object_key": result.object_key.clone(),
+                    "sync_status": "success",
+                    "sync_status_code": result.status_code,
+                    "sync_safe_config": safe_config.clone(),
+                }),
+            )
+            .await
+            .map_err(|_| Box::new(db_error_response()))?;
+            write_backup_sync_audit(
+                &auth_runtime.runtime,
+                prepared.user_id,
+                headers,
+                json!({
+                    "filename": filename,
+                    "path": prepared.backup_info.path.clone(),
+                    "checksum": prepared.backup_info.checksum.clone(),
+                    "provider": result.provider.clone(),
+                    "object_key": result.object_key.clone(),
+                    "status_code": result.status_code,
+                    "safe_config": safe_config.clone(),
+                }),
+                1,
+                "success",
+                None,
+            )
+            .await;
+            Ok(json_response(
+                StatusCode::OK,
+                json!({
+                    "success": true,
+                    "data": {
+                        "filename": prepared.backup_info.filename,
+                        "provider": result.provider,
+                        "object_key": result.object_key,
+                        "status_code": result.status_code,
+                        "safe_config": safe_config,
+                        "backup": prepared.backup_info,
+                    }
+                }),
+            ))
+        }
+        Err(error) => {
+            let safe_config = audit_safe_sync_config(&prepared.contract.safe_config);
+            update_postgres_backup_record_by_filename(
+                auth_runtime.runtime.pool(),
+                &filename,
+                None,
+                json!({
+                    "sync_provider": prepared.contract.provider.clone(),
+                    "sync_object_key": prepared.contract.object_key.clone(),
+                    "sync_status": "failed",
+                    "sync_error": error.message.clone(),
+                    "sync_safe_config": safe_config.clone(),
+                }),
+            )
+            .await
+            .map_err(|_| Box::new(db_error_response()))?;
+            write_backup_sync_audit(
+                &auth_runtime.runtime,
+                prepared.user_id,
+                headers,
+                json!({
+                    "filename": filename,
+                    "path": prepared.backup_info.path.clone(),
+                    "provider": prepared.contract.provider.clone(),
+                    "object_key": prepared.contract.object_key.clone(),
+                    "status_code": error.response_status,
+                    "safe_config": safe_config.clone(),
+                }),
+                0,
+                "failed",
+                Some(error.message.clone()),
+            )
+            .await;
+            Ok(json_response(
+                status_or_internal(error.status_code),
+                json!({
+                    "success": false,
+                    "error": error.message,
+                    "data": {
+                        "filename": prepared.backup_info.filename,
+                        "provider": prepared.contract.provider,
+                        "object_key": prepared.contract.object_key,
+                        "safe_config": safe_config,
+                        "backup": prepared.backup_info,
+                    }
+                }),
+            ))
+        }
+    }
+}

@@ -1,0 +1,14 @@
+{
+  "roots": [
+    "/api/bills",
+    "/api/accounts",
+    "/api/categories",
+    "/api/tags",
+    "/api/budgets",
+    "/api/templates",
+    "/api/investments",
+    "/api/category-rules",
+    "/api/account-rules"
+  ],
+  "excludedPrefixes": ["/api/bills/import"]
+}
